@@ -398,7 +398,7 @@ describe('events — admin-managed', () => {
       title: 'Sankranti gathering',
       start: Timestamp.fromDate(new Date('2027-01-16T00:00:00Z')),
       location: 'Dallas, Texas',
-      description: 'Ellu-bella, sugarcane and the children's programme.',
+      description: "Ellu-bella, sugarcane and the children's programme.",
       chapter: 'South',
       status: 'draft',
       createdBy: ADMIN_UID,
