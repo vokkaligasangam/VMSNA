@@ -1,231 +1,1007 @@
 ---
-import PageLayout from '../layouts/PageLayout.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
 
-const forms = [
+/*
+  Request support.
+
+  One form instead of four. The visitor picks what they need help with, and
+  only that topic's questions appear. Each topic's questions live in their own
+  <fieldset>; the ones not chosen are disabled, so the browser leaves them out
+  of both validation and FormData. What reaches Firestore is therefore exactly
+  what the old per-topic forms sent: name, email, requestType, status and that
+  topic's fields, under the same field names. firestore.rules, the welfare
+  inbox (admin/welfare.astro) and the notification email (functions/src/inbox.ts)
+  need no change.
+
+  requestType values must stay in the list firestore.rules accepts.
+
+  Deep links: /support/?type=medical (or #medical) opens with that topic chosen.
+*/
+
+type Field =
+  | { kind: 'text'; name: string; label: string; required: boolean; placeholder?: string; suggestions?: string[] }
+  | { kind: 'textarea'; name: string; label: string; required: boolean; placeholder?: string }
+  | { kind: 'choice'; name: string; label: string; required: boolean; options: string[] };
+
+interface Topic {
+  slug: string;
+  type: 'Education' | 'Medical' | 'Employment' | 'Other Services';
+  title: string;
+  blurb: string;
+  accent: string;
+  icon: string;
+  intro: string;
+  fields: Field[];
+}
+
+const topics: Topic[] = [
   {
+    slug: 'education',
     type: 'Education',
-    title: 'Education assistance',
-    blurb: 'Tuition, fees, books and exam costs for students in member families.',
+    title: 'Education',
+    blurb: 'Tuition, fees, books and exam costs',
+    accent: 'var(--turmeric)',
+    icon: '<path d="M12 4 2.5 8.5 12 13l9.5-4.5Z"/><path d="M6.5 10.5V15c1.6 1.6 3.5 2.4 5.5 2.4s3.9-.8 5.5-2.4v-4.5"/><path d="M21.5 8.5v5"/>',
+    intro: 'For students in member families — school, college, or exams.',
     fields: [
-      { name: 'program', label: 'Programme or grade', type: 'text', required: true },
-      { name: 'statement', label: 'Tell us about your situation', type: 'textarea', required: true },
-    ],
-  },
-  {
-    type: 'Medical',
-    title: 'Medical assistance',
-    blurb: 'Help with medical costs, navigating care, or finding a clinician in the community.',
-    fields: [
+      { kind: 'text', name: 'program', label: 'Programme or grade', required: true, placeholder: 'e.g. Grade 11, B.Sc. Nursing, MCAT prep' },
       {
-        name: 'urgency',
-        label: 'How urgent is this?',
-        type: 'select',
+        kind: 'textarea',
+        name: 'statement',
+        label: 'Tell us about your situation',
         required: true,
-        options: ['Immediate', 'Within 1 month', 'General'],
+        placeholder: 'What the costs are, what would help most, and any deadline we should know about.',
       },
-      { name: 'summary', label: 'Summary', type: 'textarea', required: true },
     ],
   },
   {
+    slug: 'medical',
+    type: 'Medical',
+    title: 'Medical',
+    blurb: 'Costs, navigating care, finding a clinician',
+    accent: 'var(--terra)',
+    icon: '<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/><path d="M7.5 11.5h2.2l1.1-2 2.2 4 1.1-2h2.4"/>',
+    intro: 'Help with medical costs, understanding care, or a doctor in the community.',
+    fields: [
+      { kind: 'choice', name: 'urgency', label: 'How urgent is this?', required: true, options: ['Immediate', 'Within 1 month', 'General'] },
+      {
+        kind: 'textarea',
+        name: 'summary',
+        label: 'Summary',
+        required: true,
+        placeholder: 'Who needs help, what is happening, and what kind of support would make a difference.',
+      },
+    ],
+  },
+  {
+    slug: 'employment',
     type: 'Employment',
-    title: 'Employment assistance',
-    blurb: 'Introductions, referrals, résumé review and interview practice from members in your field.',
+    title: 'Employment',
+    blurb: 'Referrals, résumé review, interview practice',
+    accent: 'var(--paddy)',
+    icon: '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/><path d="M3.5 12.5h17"/><path d="M11 12.5h2v1.5h-2z"/>',
+    intro: 'Introductions and advice from members working in your field.',
     fields: [
       {
+        kind: 'choice',
         name: 'situation',
         label: 'Current situation',
-        type: 'select',
         required: true,
-        options: [
-          'Recently lost job',
-          'Seeking new opportunities',
-          'Career transition',
-          'New to the job market here',
-        ],
+        options: ['Recently lost job', 'Seeking new opportunities', 'Career transition', 'New to the job market here'],
       },
-      { name: 'field', label: 'Field or industry', type: 'text', required: true, placeholder: 'IT, healthcare, finance…' },
+      { kind: 'text', name: 'field', label: 'Field or industry', required: true, placeholder: 'IT, healthcare, finance…' },
       {
+        kind: 'choice',
         name: 'experience',
         label: 'Experience level',
-        type: 'select',
         required: true,
         options: ['Entry (0–2 years)', 'Mid (3–7 years)', 'Senior (8–15 years)', 'Executive (15+ years)'],
       },
-      { name: 'details', label: 'Anything else that would help', type: 'textarea', required: false },
+      {
+        kind: 'textarea',
+        name: 'details',
+        label: 'Anything else that would help',
+        required: false,
+        placeholder: 'Roles you are targeting, locations, visa considerations…',
+      },
     ],
   },
   {
+    slug: 'other',
     type: 'Other Services',
-    title: 'Other support',
-    blurb: 'Legal, tax, counselling, bereavement, or something that does not fit the categories above.',
+    title: 'Something else',
+    blurb: 'Legal, tax, counselling, bereavement',
+    accent: 'var(--ragi)',
+    icon: '<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+    intro: 'Anything that does not fit the other topics. If you are not sure, choose this.',
     fields: [
-      { name: 'service', label: 'What kind of help?', type: 'text', required: true, placeholder: 'Legal, tax, counselling, other' },
-      { name: 'details', label: 'Details', type: 'textarea', required: true },
+      {
+        kind: 'text',
+        name: 'service',
+        label: 'What kind of help?',
+        required: true,
+        placeholder: 'Legal, tax, counselling, other',
+        suggestions: ['Legal', 'Tax', 'Counselling', 'Bereavement', 'Immigration'],
+      },
+      { kind: 'textarea', name: 'details', label: 'Details', required: true, placeholder: 'Tell us as much or as little as you are comfortable with.' },
     ],
   },
 ];
+
+const promises = [
+  {
+    icon: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    title: 'Seen only by the committee',
+    body: 'Not shown to other members and never published on this site.',
+  },
+  {
+    icon: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
+    title: 'No account needed',
+    body: 'You do not need to sign in, or be a member, to ask.',
+  },
+  {
+    icon: '<path d="M4 6.5h16v11H4z"/><path d="m4.5 7 7.5 6 7.5-6"/>',
+    title: 'A real person replies',
+    body: 'You get a confirmation email straight away, then a reply from the committee.',
+  },
+];
+
+const next = [
+  { title: 'You send it', body: 'A confirmation lands in your inbox within minutes.' },
+  { title: 'The right committee reads it', body: 'Requests are routed by topic. Immediate medical requests are flagged.' },
+  { title: 'Someone gets in touch', body: 'By email first, then however suits you.' },
+];
+
+const check =
+  '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const icon = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 ---
 
-<PageLayout
+<BaseLayout
   title="Request support"
-  kicker="We look after our own"
-  lead="Education, medical, employment and other assistance for our community. Requests go straight to the relevant committee and are treated in confidence."
+  description="Education, medical, employment and other assistance for our community. One short, confidential form — no account needed."
 >
-  <section class="section">
-    <div class="container">
-      <p class="confidential">
-        <strong>What happens to what you write here.</strong> These requests are
-        read only by the committee members who handle them. They are not shown to
-        other members, and they are not published anywhere on this site. You do
-        not need to be signed in, and you do not need to be a member to ask.
+  <!-- ================================================================ hero -->
+  <section class="hero on-dark">
+    <div class="container hero__inner">
+      <p class="kicker">We look after our own</p>
+      <h1>How can we help?</h1>
+      <p class="hero__lead">
+        Education, medical, employment or anything else — tell us in one short
+        form and it goes straight to the committee that handles it, in confidence.
       </p>
-
-      <div class="forms">
-        {
-          forms.map((f) => (
-            <section class="fcard">
-              <h2>{f.title}</h2>
-              <p class="fcard__blurb">{f.blurb}</p>
-
-              <form data-request-type={f.type} novalidate>
-                <div class="field">
-                  <label for={`${f.type}-name`}>Your name</label>
-                  <input id={`${f.type}-name`} name="name" type="text" required autocomplete="name" />
-                </div>
-                <div class="field">
-                  <label for={`${f.type}-email`}>Email</label>
-                  <input id={`${f.type}-email`} name="email" type="email" required autocomplete="email" />
-                </div>
-
-                {f.fields.map((field) => (
-                  <div class="field">
-                    <label for={`${f.type}-${field.name}`}>
-                      {field.label}
-                      {!field.required && <span class="opt"> (optional)</span>}
-                    </label>
-                    {field.type === 'textarea' ? (
-                      <textarea
-                        id={`${f.type}-${field.name}`}
-                        name={field.name}
-                        rows="4"
-                        required={field.required}
-                      />
-                    ) : field.type === 'select' ? (
-                      <select id={`${f.type}-${field.name}`} name={field.name} required={field.required}>
-                        <option value="">Please choose…</option>
-                        {field.options?.map((o) => <option value={o}>{o}</option>)}
-                      </select>
-                    ) : (
-                      <input
-                        id={`${f.type}-${field.name}`}
-                        name={field.name}
-                        type="text"
-                        placeholder={field.placeholder}
-                        required={field.required}
-                      />
-                    )}
-                  </div>
-                ))}
-
-                <p class="status" data-form-status hidden></p>
-                <button class="btn btn--primary" type="submit">Send request</button>
-              </form>
-            </section>
-          ))
-        }
-      </div>
+      <ul class="hero__trust">
+        {promises.map((p) => <li><Fragment set:html={check} />{p.title}</li>)}
+      </ul>
     </div>
   </section>
-</PageLayout>
+
+  <!-- ================================================================ form -->
+  <section class="main">
+    <div class="container main__inner">
+      <div class="card">
+        <form id="support-form" class="sform" novalidate aria-label="Request support">
+          <!-- Step 1 -->
+          <section class="step" data-step="1" aria-labelledby="s1-h">
+            <header class="step__head">
+              <span class="step__n" aria-hidden="true"><span class="step__num">1</span><Fragment set:html={check} /></span>
+              <h2 id="s1-h">What do you need help with?</h2>
+            </header>
+
+            <fieldset class="topics">
+              <legend class="visually-hidden">Type of support</legend>
+              {
+                topics.map((t) => (
+                  <label class="topic" style={`--accent:${t.accent}`}>
+                    <input type="radio" name="requestType" value={t.type} data-slug={t.slug} required />
+                    <span class="topic__card">
+                      <span class="topic__icon" set:html={icon(t.icon)} />
+                      <span class="topic__text">
+                        <span class="topic__title">{t.title}</span>
+                        <span class="topic__blurb">{t.blurb}</span>
+                      </span>
+                      <span class="topic__tick" set:html={check} />
+                    </span>
+                  </label>
+                ))
+              }
+            </fieldset>
+          </section>
+
+          <!-- Step 2 -->
+          <section class="step" data-step="2" aria-labelledby="s2-h">
+            <header class="step__head">
+              <span class="step__n" aria-hidden="true"><span class="step__num">2</span><Fragment set:html={check} /></span>
+              <h2 id="s2-h">Tell us a little more</h2>
+            </header>
+
+            <p class="step__empty" data-empty>Choose a topic above and the right questions will appear here.</p>
+
+            {
+              topics.map((t) => (
+                <fieldset class="panel" data-panel={t.type} style={`--accent:${t.accent}`} disabled hidden>
+                  <legend class="panel__intro">{t.intro}</legend>
+
+                  {t.fields.map((f) => {
+                    const id = `${t.slug}-${f.name}`;
+                    if (f.kind === 'choice') {
+                      return (
+                        <fieldset class="field choices">
+                          <legend class="label">{f.label}</legend>
+                          <div class="chips">
+                            {f.options.map((o) => (
+                              <label class="chip">
+                                <input type="radio" name={f.name} value={o} required={f.required} />
+                                <span>{o}</span>
+                              </label>
+                            ))}
+                          </div>
+                          {f.name === 'urgency' && (
+                            <p class="urgent" data-urgent hidden>
+                              We will flag this as immediate for the committee. If anyone is in danger right
+                              now, call <strong>911</strong> (US and Canada) before anything else.
+                            </p>
+                          )}
+                        </fieldset>
+                      );
+                    }
+                    return (
+                      <div class="field">
+                        <label class="label" for={id}>
+                          {f.label}
+                          {!f.required && <span class="opt"> optional</span>}
+                        </label>
+                        {f.kind === 'textarea' ? (
+                          <textarea id={id} name={f.name} rows="5" maxlength="4000" required={f.required} placeholder={f.placeholder} />
+                        ) : (
+                          <input id={id} name={f.name} type="text" maxlength="200" required={f.required} placeholder={f.placeholder} />
+                        )}
+                        {f.kind === 'text' && f.suggestions && (
+                          <div class="suggest" role="group" aria-label={`Quick picks for ${f.label}`}>
+                            {f.suggestions.map((s) => (
+                              <button type="button" class="suggest__btn" data-fill={id} data-value={s}>
+                                {s}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </fieldset>
+              ))
+            }
+          </section>
+
+          <!-- Step 3 -->
+          <section class="step" data-step="3" aria-labelledby="s3-h">
+            <header class="step__head">
+              <span class="step__n" aria-hidden="true"><span class="step__num">3</span><Fragment set:html={check} /></span>
+              <h2 id="s3-h">How can we reach you?</h2>
+            </header>
+
+            <div class="contact">
+              <div class="field">
+                <label class="label" for="s-name">Your name</label>
+                <input id="s-name" name="name" type="text" maxlength="120" required autocomplete="name" />
+              </div>
+              <div class="field">
+                <label class="label" for="s-email">Email</label>
+                <input id="s-email" name="email" type="email" maxlength="200" required autocomplete="email" />
+              </div>
+            </div>
+          </section>
+
+          <div class="sform__foot">
+            <p class="status" data-form-status role="status" hidden></p>
+            <button class="btn btn--primary sform__submit" type="submit" data-submit>Send request</button>
+            <p class="sform__note">
+              <Fragment set:html={icon(promises[0].icon)} />
+              Read only by the committee members who handle it.
+            </p>
+          </div>
+        </form>
+
+        <!-- Success -->
+        <div class="done" data-done hidden tabindex="-1" aria-labelledby="done-h">
+          <span class="done__badge" set:html={check} />
+          <h2 id="done-h">Thank you — we have your request.</h2>
+          <p class="done__lead">
+            Your <strong data-done-type>request</strong> has reached the committee. A confirmation is on its way to
+            <strong data-done-email></strong>, and someone will be in touch.
+          </p>
+          <p class="done__hint">If it is urgent and you have not heard back, simply reply to that confirmation email.</p>
+          <button class="btn btn--ghost" type="button" data-again>Send another request</button>
+        </div>
+      </div>
+
+      <!-- Side rail -->
+      <aside class="rail" aria-label="About this form">
+        <div class="rail__block">
+          <h2 class="rail__h">What happens next</h2>
+          <ol class="timeline">
+            {next.map((n) => <li><strong>{n.title}</strong><span>{n.body}</span></li>)}
+          </ol>
+        </div>
+
+        <ul class="promises">
+          {
+            promises.map((p) => (
+              <li class="promise">
+                <span class="promise__icon" set:html={icon(p.icon)} />
+                <span>
+                  <strong>{p.title}</strong>
+                  <span>{p.body}</span>
+                </span>
+              </li>
+            ))
+          }
+        </ul>
+
+        <p class="rail__alt">
+          Just have a question? Use the <a href="/contact/">contact form</a> instead.
+        </p>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
 
 <script>
-  import { wireHelpForms } from '../lib/publicForms';
-  wireHelpForms();
+  import { wireSupportForm } from '../lib/publicForms';
+
+  const form = document.getElementById('support-form') as HTMLFormElement;
+  const radios = [...form.querySelectorAll<HTMLInputElement>('input[name="requestType"]')];
+  const panels = [...form.querySelectorAll<HTMLFieldSetElement>('[data-panel]')];
+  const empty = form.querySelector<HTMLElement>('[data-empty]')!;
+  const submit = form.querySelector<HTMLButtonElement>('[data-submit]')!;
+  const steps = [...form.querySelectorAll<HTMLElement>('[data-step]')];
+
+  const chosen = () => radios.find((r) => r.checked) ?? null;
+
+  const submitLabel: Record<string, string> = {
+    Education: 'Send education request',
+    Medical: 'Send medical request',
+    Employment: 'Send employment request',
+    'Other Services': 'Send request',
+  };
+
+  /* Show only the chosen topic's questions. Disabled fieldsets are skipped by
+     validation and by FormData, so nothing from other topics is submitted. */
+  function showTopic(animate = true) {
+    const r = chosen();
+    empty.hidden = !!r;
+    panels.forEach((p) => {
+      const on = p.dataset.panel === r?.value;
+      p.disabled = !on;
+      p.hidden = !on;
+      if (on && animate) {
+        p.classList.remove('panel--in');
+        void p.offsetWidth;
+        p.classList.add('panel--in');
+      }
+    });
+    if (!submit.disabled) submit.textContent = r ? submitLabel[r.value] : 'Send request';
+    progress();
+  }
+
+  /* Each step's number turns into a tick once it is complete. */
+  function progress() {
+    const r = chosen();
+    const panel = panels.find((p) => !p.disabled);
+    const done = [
+      !!r,
+      !!panel && [...panel.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].every((el) => el.checkValidity()),
+      [...steps[2].querySelectorAll('input')].every((el) => el.value.trim() !== '' && el.checkValidity()),
+    ];
+    steps.forEach((s, i) => s.classList.toggle('step--done', done[i]));
+  }
+
+  radios.forEach((r) =>
+    r.addEventListener('change', () => {
+      showTopic();
+      // On phones the questions are below the fold; bring them into view.
+      if (window.matchMedia('(max-width: 40rem)').matches) {
+        steps[1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }),
+  );
+
+  form.addEventListener('input', progress);
+  form.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === 'urgency') {
+      form.querySelector<HTMLElement>('[data-urgent]')!.hidden = t.value !== 'Immediate';
+    }
+    progress();
+  });
+
+  // Quick-pick chips fill the text box next to them.
+  form.querySelectorAll<HTMLButtonElement>('[data-fill]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const input = document.getElementById(b.dataset.fill!) as HTMLInputElement;
+      input.value = b.dataset.value!;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.closest('.panel')?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+    }),
+  );
+
+  // Deep link: ?type=medical or #medical.
+  const wanted = (new URLSearchParams(location.search).get('type') ?? location.hash.slice(1)).toLowerCase();
+  const pre = radios.find((r) => r.dataset.slug === wanted || r.value.toLowerCase() === wanted);
+  if (pre) pre.checked = true;
+  showTopic(false);
+
+  wireSupportForm(form, {
+    onReset: () => {
+      form.querySelector<HTMLElement>('[data-urgent]')!.hidden = true;
+      showTopic(false);
+    },
+  });
 </script>
 
 <style>
-  .confidential {
-    background: var(--surface-sunk);
-    border-left: 3px solid var(--paddy);
-    border-radius: 0;
-    padding: var(--s-4) var(--s-5);
-    max-width: 62ch;
-    font-size: var(--t-sm);
-    margin-bottom: var(--s-6);
+  /* ------------------------------------------------------------ hero */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(55rem 28rem at 90% 0%, rgb(217 164 65 / 22%), transparent 60%),
+      radial-gradient(40rem 26rem at -10% 120%, rgb(63 107 74 / 40%), transparent 60%),
+      var(--soil);
+    padding-block: clamp(var(--s-7), 6vw, var(--s-9)) clamp(7rem, 10vw, 9rem);
   }
 
-  .forms {
+  .hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgb(232 199 126 / 15%) 1.4px, transparent 1.6px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(100deg, #000 0%, transparent 55%);
+    pointer-events: none;
+  }
+
+  .hero__inner {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hero h1 {
+    margin-top: var(--s-3);
+    font-size: clamp(2.25rem, 1.7rem + 2.6vw, 3.75rem);
+    max-width: 16ch;
+  }
+
+  .hero__lead {
+    margin-top: var(--s-4);
+    max-width: 52ch;
+    font-size: var(--t-lg);
+    line-height: var(--leading-snug);
+    color: #ede2ce;
+  }
+
+  .hero__trust {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-5) 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-5);
+    font-size: var(--t-sm);
+    color: #ede2ce;
+  }
+
+  .hero__trust li {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+
+  .hero__trust :global(svg) {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 2px;
+    border-radius: 50%;
+    background: rgb(217 164 65 / 20%);
+    color: var(--gold-light);
+  }
+
+  /* ------------------------------------------------------------ layout */
+  .main {
+    padding-bottom: var(--s-9);
+    background: var(--surface-sunk);
+  }
+
+  .main__inner {
     display: grid;
-    gap: var(--s-5);
-    grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+    gap: var(--s-6);
     align-items: start;
   }
 
-  .fcard {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: var(--s-5);
+  @media (min-width: 64rem) {
+    .main__inner {
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      gap: var(--s-7);
+    }
   }
 
-  .fcard h2 {
+  .card {
+    position: relative;
+    z-index: 2;
+    margin-top: clamp(-6rem, -8vw, -4.5rem);
+    background: #fff;
+    border-radius: 22px;
+    padding: clamp(var(--s-5), 4vw, var(--s-7));
+    box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
+  }
+
+  /* ------------------------------------------------------------ steps */
+  .step + .step {
+    margin-top: var(--s-6);
+    padding-top: var(--s-6);
+    border-top: 1px dashed var(--line);
+  }
+
+  .step__head {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    margin-bottom: var(--s-5);
+  }
+
+  .step__head h2 {
     font-size: var(--t-xl);
   }
 
-  .fcard__blurb {
-    margin-block: var(--s-2) var(--s-5);
+  .step__n {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--surface-sunk);
+    border: 1.5px solid var(--line-strong);
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: var(--t-sm);
+    transition: background 0.25s, border-color 0.25s, color 0.25s;
+  }
+
+  .step__n :global(svg) {
+    display: none;
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .step--done .step__n {
+    background: var(--paddy);
+    border-color: var(--paddy);
+    color: #fff;
+  }
+
+  .step--done .step__n :global(svg) {
+    display: block;
+    animation: pop 0.3s ease;
+  }
+
+  .step--done .step__num {
+    display: none;
+  }
+
+  .step__empty {
+    padding: var(--s-5);
+    border: 1.5px dashed var(--line-strong);
+    border-radius: var(--radius);
+    color: var(--text-muted);
+    font-size: var(--t-sm);
+    text-align: center;
+  }
+
+  /* ------------------------------------------------------------ topic tiles */
+  .topics {
+    display: grid;
+    gap: var(--s-3);
+    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .topic {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .topic input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .topic__card {
+    display: flex;
+    align-items: center;
+    gap: var(--s-4);
+    height: 100%;
+    padding: var(--s-4);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    transition: border-color 0.18s, background 0.18s, transform 0.18s, box-shadow 0.18s, opacity 0.18s;
+  }
+
+  /* Phones: a 2×2 grid of compact, stacked tiles instead of four tall rows. */
+  @media (max-width: 34rem) {
+    .topics {
+      grid-template-columns: 1fr 1fr;
+      gap: var(--s-2);
+    }
+
+    .topic__card {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--s-3);
+      padding: var(--s-3);
+    }
+
+    .topic__icon {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+
+    .topic__title {
+      font-size: var(--t-base);
+    }
+  }
+
+  .topic:hover .topic__card {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -18px rgb(31 23 16 / 50%);
+  }
+
+  .topic__icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 14%, #fff);
+    color: color-mix(in srgb, var(--accent) 75%, var(--soil));
+    transition: background 0.18s, color 0.18s;
+  }
+
+  .topic__icon :global(svg) {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+
+  .topic__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .topic__title {
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+    color: var(--text);
+    line-height: 1.2;
+  }
+
+  .topic__blurb {
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+
+  .topic__tick {
+    position: absolute;
+    top: var(--s-2);
+    right: var(--s-2);
+    display: grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: opacity 0.18s, transform 0.18s;
+  }
+
+  .topic__tick :global(svg) {
+    width: 0.85rem;
+    height: 0.85rem;
+  }
+
+  .topic input:checked + .topic__card {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, #fff);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+
+  .topic input:checked + .topic__card .topic__icon {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .topic input:checked + .topic__card .topic__tick {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* Once a choice is made, the others step back. */
+  .topics:has(input:checked) .topic input:not(:checked) + .topic__card {
+    opacity: 0.62;
+  }
+
+  .topics:has(input:checked) .topic:hover input:not(:checked) + .topic__card {
+    opacity: 1;
+  }
+
+  .topic input:focus-visible + .topic__card {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* ------------------------------------------------------------ topic panel */
+  .panel {
+    margin: 0;
+    padding: 0 0 0 var(--s-4);
+    border: 0;
+    border-left: 3px solid var(--accent);
+    min-width: 0;
+  }
+
+  .panel[hidden] {
+    display: none;
+  }
+
+  .panel--in {
+    animation: rise 0.35s ease both;
+  }
+
+  .panel__intro {
+    float: left;
+    width: 100%;
+    margin-bottom: var(--s-4);
+    padding: 0;
     font-size: var(--t-sm);
     color: var(--text-muted);
   }
 
+  .panel__intro + * {
+    clear: both;
+  }
+
+  /* ------------------------------------------------------------ fields */
   .field {
     display: grid;
     gap: var(--s-2);
-    margin-bottom: var(--s-4);
+    margin: 0 0 var(--s-4);
+    padding: 0;
+    border: 0;
+    min-width: 0;
   }
 
-  label {
+  .field:last-child {
+    margin-bottom: 0;
+  }
+
+  .label {
     font-size: var(--t-sm);
     font-weight: 500;
+    color: var(--text);
+    padding: 0;
+  }
+
+  .choices .label {
+    float: left;
+    width: 100%;
+    margin-bottom: var(--s-2);
+  }
+
+  .choices .chips {
+    clear: both;
   }
 
   .opt {
+    margin-left: var(--s-1);
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-sunk);
+    font-size: var(--t-xs);
     font-weight: 400;
     color: var(--text-muted);
   }
 
-  /*
-    Form controls are styled explicitly. The old stylesheet set width and
-    padding but no colours, so every field rendered in the browser's light
-    default chrome on a dark page — which is why each one carried a six
-    property inline style.
-  */
-  input,
-  textarea,
-  select {
+  input[type='text'],
+  input[type='email'],
+  textarea {
     width: 100%;
     padding: var(--s-3);
     background: var(--cream);
     color: var(--text);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    font: inherit;
     font-size: var(--t-sm);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
   }
 
-  input:hover,
-  textarea:hover,
-  select:hover {
-    border-color: var(--text-muted);
+  input[type='text']:hover,
+  input[type='email']:hover,
+  textarea:hover {
+    border-color: var(--line-strong);
+  }
+
+  input[type='text']:focus,
+  input[type='email']:focus,
+  textarea:focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #9a8b78;
   }
 
   textarea {
     resize: vertical;
+    min-height: 7.5rem;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+
+  .chip {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .chip input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .chip span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: var(--s-2) var(--s-4);
+    border: 1.5px solid var(--line-strong);
+    border-radius: 999px;
+    background: #fff;
+    font-size: var(--t-sm);
+    color: var(--text-body);
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+
+  .chip:hover span {
+    border-color: var(--accent);
+  }
+
+  .chip input:checked + span {
+    border-color: var(--soil);
+    background: var(--soil);
+    color: #fff;
+  }
+
+  .chip input:focus-visible + span {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .urgent {
+    margin-top: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    border-radius: var(--radius);
+    background: #f6e3dc;
+    color: #7a2c12;
+    font-size: var(--t-sm);
+    animation: rise 0.25s ease both;
+  }
+
+  .suggest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+
+  .suggest__btn {
+    padding: var(--s-1) var(--s-3);
+    border: 1px dashed var(--line-strong);
+    border-radius: 999px;
+    background: transparent;
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .suggest__btn:hover {
+    border-style: solid;
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .suggest__btn:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .contact {
+    display: grid;
+    gap: 0 var(--s-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  }
+
+  .contact .field {
+    margin-bottom: 0;
+  }
+
+  @media (max-width: 34rem) {
+    .contact .field + .field {
+      margin-top: var(--s-4);
+    }
+  }
+
+  /* ------------------------------------------------------------ submit */
+  .sform__foot {
+    margin-top: var(--s-6);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: var(--s-3);
+  }
+
+  .sform__submit {
+    justify-self: start;
+    min-height: 3.25rem;
+    padding-inline: var(--s-6);
+    font-size: var(--t-base);
+    font-weight: 600;
+  }
+
+  @media (max-width: 34rem) {
+    .sform__submit {
+      justify-self: stretch;
+      justify-content: center;
+    }
+  }
+
+  .sform__note {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .sform__note :global(svg) {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
   }
 
   .status {
-    margin-bottom: var(--s-4);
-    padding: var(--s-3);
-    border-radius: var(--radius-sm);
+    padding: var(--s-3) var(--s-4);
+    border-radius: var(--radius);
     font-size: var(--t-sm);
   }
 
@@ -237,5 +1013,214 @@ const forms = [
   .status[data-tone='error'] {
     background: #f6e3dc;
     color: #7a2c12;
+  }
+
+  /* ------------------------------------------------------------ success */
+  .done {
+    display: grid;
+    justify-items: center;
+    gap: var(--s-4);
+    padding-block: var(--s-7);
+    text-align: center;
+    outline: none;
+  }
+
+  .done[hidden] {
+    display: none;
+  }
+
+  .done__badge {
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 50%;
+    background: var(--paddy);
+    color: #fff;
+    box-shadow: 0 0 0 10px rgb(63 107 74 / 12%);
+    animation: pop 0.45s ease;
+  }
+
+  .done__badge :global(svg) {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .done h2 {
+    font-size: var(--t-2xl);
+    max-width: 20ch;
+  }
+
+  .done__lead {
+    max-width: 46ch;
+    color: var(--text-body);
+  }
+
+  .done__hint {
+    max-width: 46ch;
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  /* ------------------------------------------------------------ rail */
+  .rail {
+    display: grid;
+    gap: var(--s-6);
+  }
+
+  @media (min-width: 64rem) {
+    .rail {
+      position: sticky;
+      /* Clears the sticky site header. */
+      top: 6rem;
+      padding-top: var(--s-6);
+    }
+  }
+
+  .rail__h {
+    font-size: var(--t-lg);
+    margin-bottom: var(--s-4);
+  }
+
+  .timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    counter-reset: t;
+    display: grid;
+  }
+
+  .timeline li {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding: 0 0 var(--s-5) var(--s-7);
+    counter-increment: t;
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .timeline li:last-child {
+    padding-bottom: 0;
+  }
+
+  .timeline li::before {
+    content: counter(t);
+    position: absolute;
+    left: 0;
+    top: -2px;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--gold);
+    color: var(--soil);
+    font-weight: 600;
+    font-size: var(--t-xs);
+  }
+
+  .timeline li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: calc(0.875rem - 1px);
+    top: 1.85rem;
+    bottom: 0.25rem;
+    border-left: 2px dotted var(--line-strong);
+  }
+
+  .timeline strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .promises {
+    list-style: none;
+    margin: 0;
+    padding: var(--s-5);
+    display: grid;
+    gap: var(--s-4);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  .promise {
+    display: flex;
+    gap: var(--s-3);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .promise > span:last-child {
+    display: grid;
+    gap: 2px;
+  }
+
+  .promise strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .promise__icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 10px;
+    background: var(--sandal);
+    color: var(--ragi);
+  }
+
+  .promise__icon :global(svg) {
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+
+  .rail__alt {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  /* ------------------------------------------------------------ motion */
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes pop {
+    0% {
+      transform: scale(0.4);
+      opacity: 0;
+    }
+    70% {
+      transform: scale(1.12);
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .panel--in,
+    .urgent,
+    .done__badge,
+    .step--done .step__n :global(svg) {
+      animation: none;
+    }
+
+    .topic__card,
+    .topic:hover .topic__card {
+      transition: none;
+      transform: none;
+    }
   }
 </style>
