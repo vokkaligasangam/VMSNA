@@ -14,6 +14,7 @@ import * as logger from "firebase-functions/logger";
 import * as nodemailer from "nodemailer";
 import * as admin from "firebase-admin";
 import { requireAdmin } from "./lib/admin.js";
+import { sendOutcome } from "./outcomeEmails.js";
 
 export { projectMemberToDirectory, rebuildDirectory } from "./directory.js";
 export { deleteMyAccount } from "./account.js";
@@ -52,96 +53,46 @@ const gmailTransporter = nodemailer.createTransport({
     },
 });
 
-// Send approval email. Admin-only: this function sends VMSNA-branded mail to an
-// arbitrary address, so an unauthenticated caller could use it as an open relay.
+// Re-send an applicant's approval email by hand. Admin-only: this function
+// sends VMSNA-branded mail to an arbitrary address, so an unauthenticated
+// caller could use it as an open relay.
 export const sendApprovalEmail = onCall({
     region: "us-central1",
     secrets: ["GMAIL_APP_PASSWORD"]
 }, async (request) => {
     requireAdmin(request);
 
-    const { email, name } = request.data;
-
+    const { email, name, tier } = request.data ?? {};
     if (!email || !name) {
-        throw new Error("Missing email or name");
+        throw new HttpsError("invalid-argument", "Missing email or name");
     }
 
-    const mailOptions = {
-        from: "VMSNA <vokkaligasangam@gmail.com>", // Replace with your Gmail
-        to: email,
-        subject: "🎉 Your VMSNA Membership Has Been Approved!",
-        html: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #0ea5a4;">Welcome to VMSNA!</h2>
-        <p>Dear ${name},</p>
-        <p>We are pleased to inform you that your membership application has been <strong>approved</strong>!</p>
-        <p>You now have full access to the VMSNA member directory and all member benefits.</p>
-        <p><a href="https://vmsna.web.app/dashboard.html" style="display: inline-block; background: #0ea5a4; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 16px 0;">Access Your Dashboard</a></p>
-        <p>Thank you for joining the Vokkaliga Mahajana Sangam North America community!</p>
-        <hr style="border: none; border-top: 1px solid #ddd; margin: 24px 0;">
-        <p style="color: #666; font-size: 14px;">
-          If you have any questions, please contact us at <a href="mailto:info@vmsna.org">info@vmsna.org</a>
-        </p>
-      </div>
-    `,
-    };
-
-    try {
-        await gmailTransporter.sendMail(mailOptions);
-        logger.info(`Approval email sent to ${email}`);
-        return { success: true, message: "Email sent successfully" };
-    } catch (error) {
-        logger.error("Error sending email:", error);
-        throw new Error(`Failed to send email: ${error}`);
-    }
+    const ok = await sendOutcome({ email, name, tier }, "approved");
+    if (!ok) throw new HttpsError("internal", "The email could not be sent. See the function logs.");
+    logger.info(`Approval email re-sent to ${email}`);
+    return { success: true, message: "Email sent successfully" };
 });
 
-// Automatically send approval email when status changes to "approved"
+// Email the applicant whenever the committee decides their application —
+// approved or not approved. The export keeps its original name so a deploy
+// updates the existing function rather than deleting and recreating it.
 export const sendApprovalEmailOnStatusChange = onDocumentUpdated(
     {
         document: "membershipApplications/{docId}",
         secrets: ["GMAIL_APP_PASSWORD"]
     },
     async (event) => {
-        const beforeData = event.data?.before.data();
-        const afterData = event.data?.after.data();
+        const before = event.data?.before.data();
+        const after = event.data?.after.data();
+        if (!after || before?.status === after.status) return;
+        if (after.status !== "approved" && after.status !== "rejected") return;
 
-        // Check if status changed to "approved"
-        if (beforeData?.status !== "approved" && afterData?.status === "approved") {
-            const { email, name } = afterData;
-
-            if (!email || !name) {
-                logger.error("Missing email or name in approved application");
-                return;
-            }
-
-            const mailOptions = {
-                from: "VMSNA <vokkaligasangam@gmail.com>",
-                to: email,
-                subject: "🎉 Your VMSNA Membership Has Been Approved!",
-                html: `
-                  <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-                    <h2 style="color: #0ea5a4;">Welcome to VMSNA!</h2>
-                    <p>Dear ${name},</p>
-                    <p>We are pleased to inform you that your membership application has been <strong>approved</strong>!</p>
-                    <p>You now have full access to the VMSNA member directory and all member benefits.</p>
-                    <p><a href="https://vmsna.web.app/dashboard.html" style="display: inline-block; background: #0ea5a4; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 16px 0;">Access Your Dashboard</a></p>
-                    <p>Thank you for joining the Vokkaliga Mahajana Sangam North America community!</p>
-                    <hr style="border: none; border-top: 1px solid #ddd; margin: 24px 0;">
-                    <p style="color: #666; font-size: 14px;">
-                      If you have any questions, please contact us at <a href="mailto:info@vmsna.org">info@vmsna.org</a>
-                    </p>
-                  </div>
-                `,
-            };
-
-            try {
-                await gmailTransporter.sendMail(mailOptions);
-                logger.info(`Approval email sent to ${email} (${name})`);
-            } catch (error) {
-                logger.error("Error sending approval email:", error);
-            }
+        if (!after.email) {
+            logger.error(`Application ${event.params.docId} is ${after.status} but has no email address`);
+            return;
         }
+        const ok = await sendOutcome(after, after.status);
+        logger.info(`Outcome email (${after.status}) for ${event.params.docId}: ${ok ? "sent" : "FAILED"}`);
     }
 );
 

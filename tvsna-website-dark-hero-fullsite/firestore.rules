@@ -95,6 +95,10 @@ service cloud.firestore {
         'status', 'adminNotified', 'adminNotes',
         'approvedAt', 'approvedBy',
         'rejectedAt', 'rejectedBy', 'rejectionReason',
+        // Whether the reason may be included in the outcome email. Off
+        // unless the reviewer ticks it, because reasons are often written
+        // for the committee, not the applicant.
+        'shareRejectionReason',
         'updatedAt'
       ];
     }
@@ -102,7 +106,11 @@ service cloud.firestore {
     match /membershipApplications/{docId} {
       // A new application always starts pending and is owned by its creator.
       allow create: if isOwner(request.resource.data.userId)
-                    && request.resource.data.status == 'pending';
+                    && request.resource.data.status == 'pending'
+                    // The membership they are applying for. Optional so that
+                    // older clients still work; they choose at activation.
+                    && (!('tier' in request.resource.data)
+                        || request.resource.data.tier in ['student', 'individual', 'family', 'life']);
 
       // Own record, or admin.
       //

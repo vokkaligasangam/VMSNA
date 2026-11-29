@@ -1,5 +1,6 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro';
+import { tiers } from '../config/membership';
 ---
 
 <PageLayout
@@ -19,6 +20,35 @@ import PageLayout from '../layouts/PageLayout.astro';
       <div data-gate="guest rejected unknown">
         <form id="join-form" class="card" novalidate>
           <p class="status" data-form-status hidden></p>
+
+          <fieldset class="group">
+            <legend>Your membership</legend>
+            <p class="group__intro">
+              Choose the membership you would like. Nothing is charged now — you
+              confirm it, and can still change it, when you pay after approval.{' '}
+              <a href="/membership/#compare" target="_blank" rel="noopener">Compare memberships</a>
+            </p>
+            <div class="tierpick" role="radiogroup" aria-required="true">
+              {
+                tiers.map((t) => (
+                  <label class="tierpick__opt">
+                    <input type="radio" name="tier" value={t.id} required />
+                    <span class="tierpick__body">
+                      <span class="tierpick__head">
+                        <span class="tierpick__name">{t.name}</span>
+                        {t.popular && <span class="tierpick__flag">Popular</span>}
+                      </span>
+                      <span class="tierpick__price">
+                        ${t.price.toLocaleString('en-US')}
+                        <span>{t.cadence === 'year' ? '/ year' : 'one time'}</span>
+                      </span>
+                      <span class="tierpick__who">{t.who}</span>
+                    </span>
+                  </label>
+                ))
+              }
+            </div>
+          </fieldset>
 
           <fieldset class="group">
             <legend>About you</legend>
@@ -179,6 +209,11 @@ import PageLayout from '../layouts/PageLayout.astro';
       CA: ['Province', 'Postal code'],
       IN: ['State', 'PIN code'],
     };
+    // Preselect the tier the visitor clicked on the Membership page.
+    const wanted = new URLSearchParams(location.search).get('tier');
+    const preset = form.querySelector<HTMLInputElement>(`input[name="tier"][value="${CSS.escape(wanted ?? '')}"]`);
+    if (preset) preset.checked = true;
+
     country.addEventListener('change', () => {
       const [s, z] = regionNames[country.value] ?? regionNames.US;
       stateLabel.textContent = s;
@@ -194,6 +229,11 @@ import PageLayout from '../layouts/PageLayout.astro';
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (!form.querySelector('input[name="tier"]:checked')) {
+        say('error', 'Please choose a membership at the top of the form.');
+        form.querySelector<HTMLInputElement>('input[name="tier"]')?.focus();
+        return;
+      }
       if (!form.reportValidity()) return;
 
       submit.disabled = true;
@@ -223,6 +263,7 @@ import PageLayout from '../layouts/PageLayout.astro';
         spouseProfession: String(f.get('spouse_profession') ?? '').trim(),
         spouseProfileUrl: String(f.get('spouse_profile_url') ?? '').trim(),
         privacyLevel: String(f.get('privacy') ?? 'full'),
+        tier: String(f.get('tier')),
         status: 'pending',
         adminNotified: false,
       };
@@ -267,6 +308,113 @@ import PageLayout from '../layouts/PageLayout.astro';
 </script>
 
 <style>
+  .tierpick {
+    display: grid;
+    gap: var(--s-3);
+  }
+
+  @media (min-width: 34rem) {
+    .tierpick {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .tierpick__opt {
+    position: relative;
+    display: block;
+    cursor: pointer;
+  }
+
+  .tierpick__opt input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .tierpick__body {
+    display: grid;
+    gap: var(--s-1);
+    height: 100%;
+    padding: var(--s-4);
+    border: 1.5px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+
+  .tierpick__opt:hover .tierpick__body {
+    border-color: var(--terra);
+  }
+
+  .tierpick__opt input:checked + .tierpick__body {
+    border-color: var(--terra);
+    background: #fdf6ef;
+    box-shadow: 0 0 0 3px rgb(180 83 42 / 20%);
+  }
+
+  .tierpick__opt input:focus-visible + .tierpick__body {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .tierpick__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+  }
+
+  .tierpick__name {
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+    color: var(--text);
+  }
+
+  /* A filled dot so the choice reads as a radio, not a button. */
+  .tierpick__name::before {
+    content: '';
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    margin-right: var(--s-2);
+    border-radius: 50%;
+    border: 1.5px solid var(--line-strong);
+    vertical-align: -0.05em;
+    background: var(--surface);
+  }
+
+  .tierpick__opt input:checked + .tierpick__body .tierpick__name::before {
+    border-color: var(--terra);
+    background: radial-gradient(circle, var(--terra) 45%, var(--surface) 50%);
+  }
+
+  .tierpick__flag {
+    font-size: var(--t-xs);
+    font-weight: 600;
+    padding: 1px var(--s-2);
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--soil);
+  }
+
+  .tierpick__price {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .tierpick__price span {
+    margin-left: 0.25em;
+    font-weight: 400;
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .tierpick__who {
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
   .group {
     border: 0;
     padding: 0;

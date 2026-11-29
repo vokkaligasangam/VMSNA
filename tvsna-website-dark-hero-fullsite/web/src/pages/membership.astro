@@ -1,244 +1,1201 @@
 ---
-import PageLayout from '../layouts/PageLayout.astro';
-import { tiers, benefits } from '../config/membership';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { tiers, compare, benefits, priceLabel } from '../config/membership';
+
+/*
+  Membership options, built to let a family compare and choose in under a
+  minute: cards for the quick read, a "help me choose" for the undecided, and
+  a full comparison table for the careful. Every Apply button carries the tier
+  to /join/, where it is preselected.
+
+  All tier data comes from config/membership.ts.
+*/
+
+const icons: Record<string, string> = {
+  directory:
+    '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/><path d="M8.5 11h5M11 8.5v5"/>',
+  mentor:
+    '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M2.5 20c.6-3.6 2.8-5.5 5.5-5.5s4.9 1.9 5.5 5.5"/><path d="M14.5 15.5c.8-.6 1.6-.9 2.5-.9 2.2 0 3.8 1.6 4.3 4.4"/>',
+  care: '<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/>',
+  event:
+    '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9.5 15 1.8 1.8 3.4-3.6"/>',
+  youth: '<path d="M12 4 2.5 8.5 12 13l9.5-4.5Z"/><path d="M6.5 10.5V15c1.6 1.6 3.5 2.4 5.5 2.4s3.9-.8 5.5-2.4v-4.5"/><path d="M21.5 8.5v5"/>',
+  vote: '<path d="M4 13h16v7H4z"/><path d="M8 13V5.5h8V13"/><path d="m10 9 1.5 1.5L14.5 7"/>',
+};
+
+const check =
+  '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 10.5 3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const steps = [
+  {
+    title: 'Apply',
+    time: 'About five minutes',
+    body: 'Choose a membership and tell us about your family. Nothing is charged at this stage.',
+  },
+  {
+    title: 'Committee review',
+    time: 'We email you the outcome',
+    body: 'A member of the committee reads every application personally, so the community stays genuine.',
+  },
+  {
+    title: 'Activate',
+    time: 'Secure payment by Stripe',
+    body: 'Follow the link in your approval email to pay. The directory and member pages open straight away.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Who is eligible?',
+    a: 'Any family of Tamil Nadu Vokkaliga (Gowda) origin living in the United States or Canada, and members in India who wish to stay connected.',
+  },
+  {
+    q: 'What happens after I apply?',
+    a: 'You confirm your email address, then a member of the committee reviews your application. We email you either way. If you are approved, the email links straight to the payment step.',
+  },
+  {
+    q: 'Can I change my membership after applying?',
+    a: 'Yes. You choose your membership again when you activate, so you can change your mind until you pay.',
+  },
+  {
+    q: 'How is payment handled?',
+    a: 'By Stripe. Card details never touch vmsna.org. We accept US and Canadian cards. Members paying from India should choose Life membership, because recurring card mandates from India are unreliable.',
+  },
+  {
+    q: 'Can I cancel? Are dues refundable?',
+    a: 'You can cancel a yearly membership at any time from your account page, and it runs to the end of the period you have paid for. Dues are not refundable, as set out in the bylaws.',
+  },
+  {
+    q: 'What happens to my personal details?',
+    a: 'Your application is visible to the committee reviewing it. In the directory you choose between a full profile and a limited one showing only your name and state. Your home address is never shown to other members.',
+  },
+  {
+    q: 'Is VMSNA a religious organisation?',
+    a: 'No. We are a cultural and mutual-support organisation. Members come from Hindu family backgrounds, but we do not organise worship and membership carries no religious requirement of any kind.',
+  },
+];
 ---
 
-<PageLayout
+<BaseLayout
   title="Membership"
-  kicker="Join the Sangam"
-  lead="Membership funds the scholarships, youth programmes and family assistance we provide to our own — and opens the directory that makes the network useful."
+  description="Compare VMSNA memberships — Student, Individual, Family and Life — and apply online. Nothing is charged until the committee approves your application."
 >
-  <section class="section">
+  <!-- ======================================================== hero -->
+  <section class="hero on-dark">
+    <div class="container hero__inner">
+      <p class="kicker">Membership</p>
+      <h1>Belong to the Sangam</h1>
+      <p class="hero__lead">
+        Membership funds the scholarships, youth programmes and family assistance
+        we provide to our own, and opens the directory that makes the network
+        useful.
+      </p>
+      <ul class="hero__facts" aria-label="At a glance">
+        <li><strong>From $20</strong> a year</li>
+        <li><strong>Free</strong> to apply</li>
+        <li><strong>Pay only</strong> once approved</li>
+      </ul>
+      <div class="hero__cta">
+        <a class="btn btn--gold" href="#plans">Compare memberships</a>
+        <a class="btn btn--ghost" href="/join/">Apply now</a>
+      </div>
+
+      <!-- Decorative: a member card, so the page shows what you are joining. -->
+      <div class="mcard-stack" aria-hidden="true">
+        <div class="mcard mcard--back"></div>
+        <div class="mcard">
+          <div class="mcard__top">
+            <span class="mcard__org">VMSNA</span>
+            <span class="mcard__kind">Family member</span>
+          </div>
+          <svg class="mcard__kolam" viewBox="0 0 120 40">
+            <g fill="none" stroke="currentColor" stroke-width="1.4">
+              <path d="M0 20C0 6 30 6 30 20S60 34 60 20 90 6 90 20 120 34 120 20" />
+              <path d="M0 20C0 34 30 34 30 20S60 6 60 20 90 34 90 20 120 6 120 20" />
+            </g>
+            <g fill="currentColor">
+              <circle cx="15" cy="20" r="2.2" /><circle cx="45" cy="20" r="2.2" />
+              <circle cx="75" cy="20" r="2.2" /><circle cx="105" cy="20" r="2.2" />
+            </g>
+          </svg>
+          <div class="mcard__bottom">
+            <span>
+              <span class="mcard__label">Member of</span>
+              <span class="mcard__name">Vokkaliga Mahajana Sangam</span>
+            </span>
+            <span class="mcard__since">North America</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== plans -->
+  <section class="section plans" id="plans" aria-labelledby="plans-h">
     <div class="container">
+      <div class="plans__head">
+        <div>
+          <p class="kicker">Choose a membership</p>
+          <h2 id="plans-h">One community, four ways to join</h2>
+        </div>
+
+        <div class="chooser" data-chooser>
+          <p class="chooser__q" id="chooser-q">Help me choose — who is joining?</p>
+          <div class="chooser__opts" role="group" aria-labelledby="chooser-q">
+            <button type="button" data-pick="student" aria-pressed="false">A student</button>
+            <button type="button" data-pick="individual" aria-pressed="false">Just me</button>
+            <button type="button" data-pick="family" aria-pressed="false">My household</button>
+            <button type="button" data-pick="life" aria-pressed="false">Paying from India</button>
+          </div>
+          <p class="chooser__a" data-chooser-answer aria-live="polite"></p>
+        </div>
+      </div>
+
       <ul class="tiers">
         {
           tiers.map((t) => (
-            <li class={`tier ${t.popular ? 'tier--popular' : ''}`}>
-              <p class="tier__flag" aria-hidden={!t.popular}>
-                {t.popular ? 'Most families choose this' : ''}
-              </p>
-              <h2>{t.name}</h2>
-              <p class="tier__price">
-                <span class="tier__amount">${t.price.toLocaleString('en-US')}</span>
-                <span class="tier__cadence">{t.cadence === 'year' ? 'per year' : 'one time'}</span>
-              </p>
+            <li class:list={['tier', { 'tier--popular': t.popular }]} data-tier={t.id} id={`tier-${t.id}`}>
+              {t.popular && <p class="tier__flag">Most families choose this</p>}
+              <p class="tier__badge" data-recommended hidden>Recommended for you</p>
+              <h3 class="tier__name">{t.name}</h3>
               <p class="tier__blurb">{t.blurb}</p>
-              <ul class="tier__includes">
-                {t.includes.map((i) => <li>{i}</li>)}
-              </ul>
+              <p class="tier__price">
+                <span class="tier__currency">$</span>
+                <span class="tier__amount">{t.price.toLocaleString('en-US')}</span>
+                <span class="tier__cadence">{t.cadence === 'year' ? '/ year' : 'one time'}</span>
+              </p>
+              <p class="tier__term">{t.term}</p>
               <a
-                class={`btn ${t.popular ? 'btn--primary' : 'btn--ghost'}`}
+                class:list={['btn', 'tier__cta', t.popular ? 'btn--gold' : 'btn--primary']}
                 href={`/join/?tier=${t.id}`}
+                aria-label={`Apply for ${t.name} membership, ${priceLabel(t)}`}
               >
-                Choose {t.name}
+                Apply for {t.name}
               </a>
+              <p class="tier__who">{t.who}</p>
+              <ul class="tier__includes">
+                {t.includes.map((i) => (
+                  <li>
+                    <Fragment set:html={check} />
+                    <span>{i}</span>
+                  </li>
+                ))}
+              </ul>
             </li>
           ))
         }
       </ul>
 
-      <div class="paynote">
-        <p>
-          <strong>How joining works.</strong> You apply first and a member of the
-          committee reviews it — we check that you are a Tamil Nadu Vokkaliga
-          family, which is the only eligibility requirement. Once you are
-          approved we email you a link to set up payment. Nobody is charged
-          before their application is accepted.
-        </p>
-        <p class="paynote__p">
-          Payment is handled by Stripe. Card details never touch vmsna.org. We
-          accept US and Canadian cards; members paying from India should choose
-          Life membership, as recurring card mandates from India are unreliable.
-        </p>
+      <p class="plans__note">
+        Prices in US dollars, set each year by the Executive Committee. Members
+        in Canada can pay in Canadian dollars at checkout.
+        <a href="#compare">Compare every detail</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ======================================================== steps -->
+  <section class="section steps" aria-labelledby="steps-h">
+    <div class="container">
+      <p class="kicker">How joining works</p>
+      <h2 id="steps-h">Three steps, and nothing to pay until you are approved</h2>
+      <ol class="steps__list">
+        {
+          steps.map((s, i) => (
+            <li class="step">
+              <span class="step__n" aria-hidden="true">{i + 1}</span>
+              <h3>{s.title}</h3>
+              <p class="step__time">{s.time}</p>
+              <p>{s.body}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <!-- ======================================================== compare -->
+  <section class="section compare" id="compare" aria-labelledby="compare-h">
+    <div class="container">
+      <p class="kicker">In detail</p>
+      <h2 id="compare-h">Compare memberships</h2>
+      <p class="swipe" aria-hidden="true">Swipe the table sideways to see every membership →</p>
+
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="compare-h">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col"><span class="visually-hidden">Feature</span></th>
+              {
+                tiers.map((t) => (
+                  <th scope="col" class:list={{ 'is-popular': t.popular }}>
+                    <span class="th__name">{t.name}</span>
+                    <span class="th__price">{priceLabel(t)}</span>
+                  </th>
+                ))
+              }
+            </tr>
+          </thead>
+          {
+            compare.map((g) => (
+              <tbody>
+                <tr class="group">
+                  <th scope="rowgroup" colspan={tiers.length + 1}>{g.group}</th>
+                </tr>
+                {g.rows.map((r) => (
+                  <tr>
+                    <th scope="row">
+                      {r.label}
+                      {r.hint && <span class="row__hint">{r.hint}</span>}
+                    </th>
+                    {tiers.map((t) => {
+                      const v = r.tiers[t.id];
+                      return (
+                        <td class:list={{ 'is-popular': t.popular }}>
+                          {v === true ? (
+                            <span class="yes">
+                              <Fragment set:html={check} />
+                              <span class="visually-hidden">Included</span>
+                            </span>
+                          ) : v ? (
+                            <span class="val">{v}</span>
+                          ) : (
+                            <span class="no" aria-label="Not included">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            ))
+          }
+          <tfoot>
+            <tr>
+              <td></td>
+              {
+                tiers.map((t) => (
+                  <td class:list={{ 'is-popular': t.popular }}>
+                    <a class="btn btn--sm btn--ghost" href={`/join/?tier=${t.id}`}>Apply</a>
+                  </td>
+                ))
+              }
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </div>
   </section>
 
-  <section class="section benefits">
+  <!-- ======================================================== benefits -->
+  <section class="section benefits" aria-labelledby="benefits-h">
     <div class="container">
-      <h2>What membership gives you</h2>
-      <div class="benefits__grid">
+      <p class="kicker">Why join</p>
+      <h2 id="benefits-h">What membership gives you</h2>
+      <ul class="benefits__grid">
         {
           benefits.map((b) => (
-            <div>
+            <li class="benefit">
+              <span class="benefit__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={icons[b.icon]} />
+              </span>
               <h3>{b.title}</h3>
               <p>{b.body}</p>
-            </div>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <!-- ======================================================== faq -->
+  <section class="section faq" aria-labelledby="faq-h">
+    <div class="container container-narrow">
+      <p class="kicker">Questions</p>
+      <h2 id="faq-h">Before you apply</h2>
+      <div class="faq__list">
+        {
+          faqs.map((f) => (
+            <details class="faq__item">
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
           ))
         }
       </div>
     </div>
   </section>
 
-  <section class="section">
-    <div class="container container-narrow">
-      <h2>Questions</h2>
-      <dl class="faq">
-        <dt>Who is eligible?</dt>
-        <dd>
-          Any family of Tamil Nadu Vokkaliga (Gowda) origin living in the United
-          States or Canada, and members in India who wish to stay connected.
-        </dd>
-        <dt>Is VMSNA a religious organisation?</dt>
-        <dd>
-          No. We are a cultural and mutual-support organisation. Members come
-          from Hindu family backgrounds, but we do not organise worship and
-          membership carries no religious requirement of any kind.
-        </dd>
-        <dt>What happens to my personal details?</dt>
-        <dd>
-          Your application is visible to the committee reviewing it. In the
-          directory you choose between a full profile and a limited one showing
-          only your name and state. Your home address is never shown to other
-          members.
-        </dd>
-        <dt>Can I cancel?</dt>
-        <dd>
-          Yes, at any time from your account page. Your membership runs to the
-          end of the period you have paid for.
-        </dd>
-      </dl>
-      <p class="cta"><a class="btn btn--primary" href="/join/">Start your application</a></p>
+  <!-- ======================================================== cta -->
+  <section class="closing on-dark">
+    <div class="container closing__inner">
+      <div>
+        <h2>Ready to join?</h2>
+        <p>It takes about five minutes, and nothing is charged until you are approved.</p>
+      </div>
+      <div class="closing__cta">
+        <a class="btn btn--gold" href="/join/">Start your application</a>
+        <a class="btn btn--ghost" href="/contact/">Ask us a question</a>
+      </div>
     </div>
   </section>
-</PageLayout>
+</BaseLayout>
+
+<script>
+  const ANSWERS: Record<string, string> = {
+    student: 'Student membership — full membership at a student rate, for full-time students aged 18 or older.',
+    individual: 'Individual membership covers one adult.',
+    family: 'Family membership covers spouses or partners and their children in the same household — one membership for everyone.',
+    life: 'Life membership is a single payment, and the only option that can be paid from India.',
+  };
+
+  const chooser = document.querySelector<HTMLElement>('[data-chooser]');
+  const answer = document.querySelector<HTMLElement>('[data-chooser-answer]');
+
+  chooser?.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pick = btn.dataset.pick!;
+      chooser.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b === btn)),
+      );
+      document.querySelectorAll<HTMLElement>('[data-tier]').forEach((card) => {
+        const match = card.dataset.tier === pick;
+        card.classList.toggle('is-recommended', match);
+        card.querySelector<HTMLElement>('[data-recommended]')!.hidden = !match;
+      });
+      if (answer) answer.textContent = ANSWERS[pick] ?? '';
+      const card = document.getElementById(`tier-${pick}`);
+      // Only scroll when the card is off screen — on wide layouts it is not.
+      if (card) {
+        const r = card.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > innerHeight) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  });
+</script>
 
 <style>
+  /* ------------------------------------------------------------ hero */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(217 164 65 / 22%), transparent 60%),
+      radial-gradient(40rem 24rem at -10% 110%, rgb(180 83 42 / 28%), transparent 60%),
+      var(--soil);
+    padding-block: clamp(var(--s-8), 8vw, var(--s-9));
+  }
+
+  /* A faint dotted kolam grid — the threshold drawing shared by every home. */
+  .hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgb(232 199 126 / 16%) 1.4px, transparent 1.6px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(100deg, transparent 35%, #000 85%);
+    pointer-events: none;
+  }
+
+  .hero__inner {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hero h1 {
+    margin-top: var(--s-3);
+    font-size: clamp(2.5rem, 1.8rem + 3.2vw, 4.5rem);
+    max-width: 14ch;
+  }
+
+  .hero__lead {
+    margin-top: var(--s-4);
+    max-width: 52ch;
+    font-size: var(--t-lg);
+    line-height: var(--leading-snug);
+    color: #ede2ce;
+  }
+
+  .hero__facts {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-6) 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-5);
+    color: var(--text-on-dark-muted);
+    font-size: var(--t-sm);
+  }
+
+  .hero__facts strong {
+    color: var(--gold-light);
+    font-weight: 600;
+  }
+
+  /* A dot per item rather than separators, so a wrapped line never starts
+     with a stray "·". */
+  .hero__facts li::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: var(--s-2);
+    border-radius: 50%;
+    background: var(--gold);
+    vertical-align: 0.15em;
+  }
+
+  .hero__cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    margin-top: var(--s-6);
+  }
+
+  /* Member card illustration, wide screens only. */
+  .mcard-stack {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .hero__inner {
+      display: grid;
+      grid-template-columns: 1fr 24rem;
+      column-gap: var(--s-8);
+    }
+
+    .hero__inner > :not(.mcard-stack) {
+      grid-column: 1;
+    }
+
+    .mcard-stack {
+      display: block;
+      position: relative;
+      grid-column: 2;
+      grid-row: 1 / span 6;
+      align-self: center;
+      height: 16rem;
+    }
+  }
+
+  .mcard {
+    position: absolute;
+    inset: 0 0 auto 0;
+    aspect-ratio: 1.586;
+    border-radius: 18px;
+    padding: var(--s-5);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: #fff7e8;
+    background:
+      radial-gradient(circle at 85% 15%, rgb(255 255 255 / 18%), transparent 45%),
+      linear-gradient(135deg, #c4652f 0%, var(--terra) 45%, #7d3518 100%);
+    box-shadow: 0 30px 60px -25px rgb(0 0 0 / 70%), inset 0 1px 0 rgb(255 255 255 / 25%);
+    transform: rotate(-6deg);
+  }
+
+  .mcard--back {
+    background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 60%, #a97a22 100%);
+    transform: rotate(5deg) translate(1.5rem, 1.25rem);
+    box-shadow: 0 20px 40px -25px rgb(0 0 0 / 60%);
+  }
+
+  .mcard__top,
+  .mcard__bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: var(--s-3);
+  }
+
+  .mcard__org {
+    font-family: var(--font-display);
+    font-size: var(--t-xl);
+    letter-spacing: 0.04em;
+  }
+
+  .mcard__kind {
+    font-size: var(--t-xs);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 3px var(--s-2);
+    border: 1px solid rgb(255 247 232 / 45%);
+    border-radius: 999px;
+  }
+
+  .mcard__kolam {
+    width: 70%;
+    color: rgb(255 247 232 / 70%);
+  }
+
+  .mcard__label {
+    display: block;
+    font-size: 0.65rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.75;
+  }
+
+  .mcard__name {
+    display: block;
+    font-family: var(--font-display);
+    font-size: var(--t-base);
+  }
+
+  .mcard__since {
+    font-size: var(--t-xs);
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------ plans */
+  .plans__head {
+    display: grid;
+    gap: var(--s-5);
+    align-items: end;
+    margin-bottom: var(--s-6);
+  }
+
+  @media (min-width: 60rem) {
+    .plans__head {
+      grid-template-columns: 1fr auto;
+    }
+  }
+
+  .plans__head h2 {
+    margin-top: var(--s-2);
+    max-width: 20ch;
+  }
+
+  .chooser {
+    background: var(--surface-sunk);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: var(--s-4);
+    max-width: 34rem;
+  }
+
+  .chooser__q {
+    font-size: var(--t-sm);
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: var(--s-3);
+  }
+
+  .chooser__opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+
+  .chooser__opts button {
+    font: inherit;
+    font-size: var(--t-sm);
+    min-height: 2.5rem;
+    padding: 0 var(--s-4);
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--text-body);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+
+  .chooser__opts button:hover {
+    border-color: var(--terra);
+  }
+
+  .chooser__opts button[aria-pressed='true'] {
+    background: var(--terra);
+    border-color: var(--terra);
+    color: #fff;
+  }
+
+  .chooser__a {
+    margin-top: var(--s-3);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+    min-height: 1.4em;
+  }
+
+  .chooser__a:empty {
+    display: none;
+  }
+
   .tiers {
     list-style: none;
     padding: 0;
     margin: 0;
     display: grid;
     gap: var(--s-4);
-    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-    align-items: start;
+    grid-template-columns: repeat(auto-fit, minmax(min(15.5rem, 100%), 1fr));
+    align-items: stretch;
   }
 
   .tier {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     background: var(--surface-raised);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    padding: var(--s-5);
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-    height: 100%;
+    padding: var(--s-6) var(--s-5) var(--s-5);
+    box-shadow: 0 1px 2px rgb(31 23 16 / 4%);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .tier:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px -18px rgb(31 23 16 / 35%);
   }
 
   .tier--popular {
-    border: 2px solid var(--terra);
+    background: linear-gradient(180deg, #2a1f15 0%, var(--soil) 100%);
+    border-color: var(--soil);
+    color: var(--text-on-dark);
+    --text: var(--text-on-dark);
+    --text-body: var(--text-on-dark);
+    --text-muted: var(--text-on-dark-muted);
+    --focus: var(--gold);
+    box-shadow: 0 20px 40px -24px rgb(31 23 16 / 60%);
   }
 
-  /* Reserved on every card so the prices sit on one line across the row. */
-  .tier__flag {
+  @media (min-width: 64rem) {
+    .tier--popular {
+      transform: translateY(-10px);
+    }
+
+    .tier--popular:hover {
+      transform: translateY(-13px);
+    }
+  }
+
+  .tier.is-recommended {
+    border-color: var(--terra);
+    box-shadow: 0 0 0 3px rgb(180 83 42 / 25%), 0 14px 30px -18px rgb(31 23 16 / 35%);
+  }
+
+  .tier--popular.is-recommended {
+    box-shadow: 0 0 0 3px var(--gold), 0 20px 40px -24px rgb(31 23 16 / 60%);
+  }
+
+  .tier__flag,
+  .tier__badge {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    padding: 4px var(--s-3);
+    border-radius: 999px;
     font-size: var(--t-xs);
-    font-weight: 500;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--terra-dark);
-    min-height: 1.4em;
-    margin: 0;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
 
-  .tier h2 {
-    font-size: var(--t-lg);
+  .tier__flag {
+    background: var(--gold);
+    color: var(--soil);
+  }
+
+  .tier__badge {
+    background: var(--terra);
+    color: #fff;
+  }
+
+  /* When both apply, the personal recommendation wins the slot. */
+  .tier.is-recommended .tier__flag {
+    display: none;
+  }
+
+  .tier__badge[hidden] {
+    display: none;
+  }
+
+  .tier__name {
+    font-size: var(--t-xl);
+  }
+
+  .tier__blurb {
+    margin-top: var(--s-1);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+    min-height: 2.6em;
   }
 
   .tier__price {
     display: flex;
     align-items: baseline;
-    gap: var(--s-2);
+    gap: 2px;
+    margin-top: var(--s-4);
+    color: var(--text);
+  }
+
+  .tier__currency {
+    font-family: var(--font-display);
+    font-size: var(--t-xl);
+    align-self: flex-start;
+    margin-top: 0.3em;
   }
 
   .tier__amount {
     font-family: var(--font-display);
-    font-size: var(--t-2xl);
-    color: var(--text);
+    font-size: clamp(2.5rem, 2rem + 1.6vw, 3.25rem);
     line-height: 1;
+    font-variant-numeric: tabular-nums;
   }
 
   .tier__cadence {
+    white-space: nowrap;
+    margin-left: var(--s-2);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .tier--popular .tier__amount,
+  .tier--popular .tier__currency {
+    color: var(--gold-light);
+  }
+
+  .tier__term {
+    margin-top: var(--s-2);
     font-size: var(--t-xs);
     color: var(--text-muted);
   }
 
-  .tier__blurb {
+  .tier__cta {
+    margin-top: var(--s-5);
+    width: 100%;
+    justify-content: center;
+  }
+
+  .tier__who {
+    margin-top: var(--s-4);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
     font-size: var(--t-sm);
-    color: var(--text-muted);
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .tier--popular .tier__who {
+    border-top-color: #3a2e22;
   }
 
   .tier__includes {
     list-style: none;
     padding: 0;
-    margin: 0;
+    margin: var(--s-3) 0 0;
     display: grid;
     gap: var(--s-2);
     font-size: var(--t-sm);
-    flex: 1;
   }
 
   .tier__includes li {
-    padding-left: 1.1rem;
+    display: grid;
+    grid-template-columns: 1.1rem 1fr;
+    gap: var(--s-2);
+    align-items: start;
+  }
+
+  .tier__includes :global(svg) {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-top: 0.15em;
+    color: var(--paddy);
+  }
+
+  .tier--popular .tier__includes :global(svg) {
+    color: var(--gold-light);
+  }
+
+  .plans__note {
+    margin-top: var(--s-6);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+    text-align: center;
+  }
+
+  .plans__note a {
+    margin-left: var(--s-2);
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------ steps */
+  .steps {
+    background: var(--surface-sunk);
+    border-block: 1px solid var(--line);
+  }
+
+  .steps h2 {
+    margin-top: var(--s-2);
+    max-width: 24ch;
+  }
+
+  .steps__list {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-7) 0 0;
+    display: grid;
+    gap: var(--s-6);
+    counter-reset: step;
+  }
+
+  @media (min-width: 52rem) {
+    .steps__list {
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--s-5);
+    }
+
+    /* A dotted path joining the numbers, like a kolam line between dots. */
+    .step:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      top: 1.5rem;
+      left: calc(3rem + var(--s-3));
+      right: calc(-1 * var(--s-5) + var(--s-3));
+      border-top: 2px dotted var(--line-strong);
+    }
+  }
+
+  .step {
     position: relative;
   }
 
-  .tier__includes li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.62em;
-    width: 0.45rem;
-    height: 0.45rem;
+  .step__n {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
     border-radius: 50%;
-    background: var(--paddy);
+    background: var(--terra);
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: var(--t-xl);
+    margin-bottom: var(--s-4);
   }
 
-  .paynote {
+  .step h3 {
+    font-size: var(--t-lg);
+  }
+
+  .step__time {
+    margin-block: var(--s-1) var(--s-2);
+    font-size: var(--t-xs);
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--terra-dark);
+  }
+
+  .step p:last-child {
+    font-size: var(--t-sm);
+    max-width: 34ch;
+  }
+
+  /* ------------------------------------------------------------ compare */
+  .compare h2 {
+    margin-top: var(--s-2);
+  }
+
+  .table-wrap {
     margin-top: var(--s-6);
-    background: var(--surface-sunk);
+    overflow-x: auto;
+    border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    padding: var(--s-5);
-    max-width: 62ch;
+    background: var(--surface-raised);
+  }
+
+  .table-wrap:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .table {
+    width: 100%;
+    min-width: 40rem;
+    border-collapse: collapse;
     font-size: var(--t-sm);
   }
 
-  .paynote__p {
-    margin-top: var(--s-3);
+  .table th,
+  .table td {
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+    vertical-align: middle;
+  }
+
+  .table th[scope='row'],
+  .table thead th:first-child,
+  .table tfoot td:first-child {
+    text-align: left;
+    font-weight: 400;
+    color: var(--text-body);
+    position: sticky;
+    left: 0;
+    background: var(--surface-raised);
+    z-index: 1;
+    min-width: 14rem;
+  }
+
+  .table thead th {
+    padding-block: var(--s-4);
+    vertical-align: bottom;
+  }
+
+  .th__name {
+    display: block;
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+    font-weight: 400;
+    color: var(--text);
+  }
+
+  .th__price {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--t-xs);
+    font-weight: 400;
     color: var(--text-muted);
   }
 
-  .benefits {
+  .table .is-popular {
+    background: #fbf4e6;
+  }
+
+  .table thead .is-popular {
+    box-shadow: inset 0 3px 0 var(--gold);
+  }
+
+  @media (max-width: 40rem) {
+    .table {
+      min-width: 34rem;
+    }
+
+    .table th[scope='row'],
+    .table thead th:first-child,
+    .table tfoot td:first-child {
+      min-width: 9.5rem;
+      max-width: 9.5rem;
+    }
+
+    .table th,
+    .table td {
+      padding-inline: var(--s-3);
+    }
+  }
+
+  .swipe {
+    display: none;
+    margin-top: var(--s-3);
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  @media (max-width: 40rem) {
+    .swipe {
+      display: block;
+    }
+  }
+
+  .table .group th {
+    text-align: left;
     background: var(--surface-sunk);
+    font-size: var(--t-xs);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding-block: var(--s-2);
+    position: static;
+  }
+
+  .row__hint {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .yes {
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: #e6efe5;
+    color: var(--paddy);
+  }
+
+  .yes :global(svg) {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .val {
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .no {
+    color: var(--line-strong);
+  }
+
+  .table tfoot td {
+    border-bottom: 0;
+    padding-block: var(--s-4);
+  }
+
+  /* ------------------------------------------------------------ benefits */
+  .benefits h2 {
+    margin-top: var(--s-2);
   }
 
   .benefits__grid {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-6) 0 0;
     display: grid;
-    gap: var(--s-6);
-    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-    margin-top: var(--s-5);
+    gap: var(--s-4);
+    grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
   }
 
-  .benefits h3 {
+  .benefit {
+    padding: var(--s-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+  }
+
+  .benefit__icon {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius);
+    background: #f6e9dc;
+    color: var(--terra-dark);
+    margin-bottom: var(--s-4);
+  }
+
+  .benefit__icon svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .benefit h3 {
     font-size: var(--t-lg);
-    margin-bottom: var(--s-2);
   }
 
+  .benefit p {
+    margin-top: var(--s-2);
+    font-size: var(--t-sm);
+  }
+
+  /* ------------------------------------------------------------ faq */
   .faq {
-    margin-top: var(--s-5);
+    background: var(--surface-sunk);
+    border-top: 1px solid var(--line);
   }
 
-  .faq dt {
+  .faq h2 {
+    margin-top: var(--s-2);
+  }
+
+  .faq__list {
+    margin-top: var(--s-5);
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .faq__item {
+    border-bottom: 1px solid var(--line-strong);
+  }
+
+  .faq__item summary {
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s-4);
+    padding-block: var(--s-4);
     font-family: var(--font-display);
     font-size: var(--t-lg);
     color: var(--text);
-    margin-top: var(--s-5);
+    cursor: pointer;
   }
 
-  .faq dd {
-    margin: var(--s-2) 0 0;
+  .faq__item summary::-webkit-details-marker {
+    display: none;
   }
 
-  .cta {
-    margin-top: var(--s-7);
+  .faq__item summary::after {
+    content: '+';
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    font-family: var(--font-sans);
+    font-size: var(--t-base);
+    color: var(--terra-dark);
+    transition: transform 0.2s ease;
+  }
+
+  .faq__item[open] summary::after {
+    transform: rotate(45deg);
+  }
+
+  .faq__item summary:hover {
+    color: var(--terra-dark);
+  }
+
+  .faq__item p {
+    padding-bottom: var(--s-5);
+    max-width: 62ch;
+  }
+
+  /* ------------------------------------------------------------ closing */
+  .closing {
+    background:
+      radial-gradient(40rem 20rem at 100% 0%, rgb(217 164 65 / 18%), transparent 60%),
+      var(--soil);
+    padding-block: var(--s-8);
+  }
+
+  .closing__inner {
+    display: grid;
+    gap: var(--s-5);
+    align-items: center;
+  }
+
+  @media (min-width: 52rem) {
+    .closing__inner {
+      grid-template-columns: 1fr auto;
+    }
+  }
+
+  .closing p {
+    margin-top: var(--s-2);
+    color: var(--text-on-dark-muted);
+  }
+
+  .closing__cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tier,
+    .tier:hover,
+    .tier--popular,
+    .tier--popular:hover {
+      transition: none;
+      transform: none;
+    }
   }
 </style>
