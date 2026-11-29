@@ -18,18 +18,21 @@ How reviewers' notes from the beta site reach the team, and how to triage them e
 
 ## One-time setup
 
-### 1. Choose where the issues go
+### 1. Where the issues go
 
-`vokkaligasangam/VMSNA` is **public**, so issues created there are public. Issues never contain a reviewer's name or email, but the comment text is posted as written.
+Issues go to the **private** repository
+[`raghuraja060876/vmsna-beta-feedback`](https://github.com/raghuraja060876/vmsna-beta-feedback). This is the default in `functions/src/betaFeedback.ts`, and its labels already exist.
 
-**Recommended:** create a private repository, for example `vokkaligasangam/vmsna-beta-feedback`, and point the function at it. An organisation-level GitHub Project can still show those issues on the board.
+The main repository, `vokkaligasangam/VMSNA`, is public, so feedback is kept out of it. Issues never contain a reviewer's name or email in any case.
+
+To add someone who will help triage: on that repository, open Settings → Collaborators → Add people.
 
 ### 2. Create a GitHub token
 
-An organisation owner should do this:
+The repository owner, `raghuraja060876`, does this:
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.
-2. Set **Resource owner** to `vokkaligasangam`. Under **Repository access**, choose only the feedback repository.
+2. Under **Repository access**, choose only `vmsna-beta-feedback`.
 3. Under **Permissions**, set **Issues** to *Read and write*. Nothing else is needed.
 4. Set an expiry date after the beta ends.
 
@@ -39,23 +42,21 @@ Store it as a Functions secret:
 firebase functions:secrets:set GITHUB_FEEDBACK_TOKEN
 ```
 
-### 3. Configure the function
+### 3. Configuration (optional)
 
-In `functions/.env`, which is not committed:
+To change where issues go or which beta host the issues link to, set these in `functions/.env`, which is not committed:
 
 ```bash
-GITHUB_FEEDBACK_REPO=vokkaligasangam/vmsna-beta-feedback
+GITHUB_FEEDBACK_REPO=raghuraja060876/vmsna-beta-feedback
 BETA_ORIGIN=https://vmsna--beta-a85outgv.web.app
 ```
 
-If these are not set, the function falls back to `vokkaligasangam/VMSNA` and the current beta channel URL.
-
 ### 4. Create the board
 
-1. GitHub → the organisation → Projects → New project → **Board**. Name it "Beta feedback".
+1. GitHub → your profile (`raghuraja060876`) → Projects → New project → **Board**. Name it "Beta feedback".
 2. Set the **Status** columns to: `New`, `Planned`, `In progress`, `Fixed on beta`, `Won't fix`.
 3. Under Workflows:
-   - **Auto-add to project**: choose the feedback repository, with filter `is:issue label:beta-feedback`.
+   - **Auto-add to project**: choose `vmsna-beta-feedback`, with filter `is:issue label:beta-feedback`.
    - **Item added to project**: set Status to `New`.
    - **Item closed**: set Status to `Fixed on beta`.
    - This workflow also fires for issues closed as "not planned". For those, set Status back to `Won't fix` by hand.

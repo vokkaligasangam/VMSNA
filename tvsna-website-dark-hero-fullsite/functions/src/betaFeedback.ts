@@ -13,12 +13,13 @@
  * Every Monday morning a digest email lists the week's notes and how many
  * issues are still open, for the weekly triage.
  *
- * PRIVACY: the reviewer's name and email NEVER go to GitHub. The repository may
- * be public; issues carry only the type, rating, page, device and comment.
+ * PRIVACY: the reviewer's name and email NEVER go to GitHub. Issues go to a
+ * private repository by default, but carry only the type, rating, page, device
+ * and comment in any case.
  *
  * Setup (docs/RUNBOOK-beta-feedback.md):
  *   firebase functions:secrets:set GITHUB_FEEDBACK_TOKEN
- *     (fine-grained token, this repo only, Issues: read and write)
+ *     (fine-grained token, vmsna-beta-feedback only, Issues: read and write)
  *   GITHUB_FEEDBACK_REPO=owner/name in functions/.env (default below)
  *   BETA_ORIGIN=https://<beta channel host> in functions/.env (default below)
  */
@@ -31,7 +32,7 @@ import { ADMIN_INBOX, detailTable, escapeHtml, layout, send } from "./lib/mailer
 
 export const GITHUB_FEEDBACK_TOKEN = defineSecret("GITHUB_FEEDBACK_TOKEN");
 
-const REPO = process.env.GITHUB_FEEDBACK_REPO || "vokkaligasangam/VMSNA";
+const REPO = process.env.GITHUB_FEEDBACK_REPO || "raghuraja060876/vmsna-beta-feedback";
 const BETA_ORIGIN = process.env.BETA_ORIGIN || "https://vmsna--beta-a85outgv.web.app";
 const LABEL = "beta-feedback";
 const TYPES = ["Bug", "Confusing", "Wording", "Idea", "Praise"];
