@@ -1,49 +1,199 @@
 ---
 /*
-  Hero illustration: a low sun over layered, furrowed fields.
+  Hero illustration: a pair of Hallikar bullocks ploughing a ridge at sunset,
+  silhouetted against a turmeric sun, above paddy terraces, with ragi (finger
+  millet) in the foreground and coconut palms on the horizon.
 
-  Drawn rather than photographed so the homepage has a strong, secular,
-  on-theme image from day one. It replaces a photograph of a temple gopuram
-  covered in deity sculptures, and it holds the slot until VMSNA supplies
+  Drawn rather than photographed so the homepage has a strong, secular image
+  rooted in the Karnataka / Kongu farm country our families come from. The
+  Hallikar's long, back-swept horns are the recognisable cue. It replaced a
+  photograph of a temple gopuram, and it holds the slot until VMSNA supplies
   high-resolution photography of its own land, families and events.
+
+  Two layers, because the hero's height is capped while its width is not:
+
+  1. The landscape (sky, hills, ridge, terraces) is made only of horizontal
+     bands, so it stretches to any aspect ratio (preserveAspectRatio="none").
+  2. The subject (sun, bullocks, ploughman, palms, ragi) keeps its proportions
+     and is pinned to the right edge at full hero height. Both layers share the
+     same 620-unit vertical scale, so the bullocks always stand on the ridge.
+     The subject redraws the bands it sits on and fades them in from its left
+     edge, so there is no seam where the two layers meet.
+
+  A single "slice" SVG cropped the sun and the bullocks' heads on ultrawide
+  screens. The subject is hidden below 64rem, where the text spans the hero
+  and the bullocks would sit behind the headline.
 
   Flat fills only — it must stay legible behind text at every width.
 */
 ---
 
 <svg
-  class="field"
+  class="field field--land"
   viewBox="0 0 1600 620"
-  preserveAspectRatio="xMidYMax slice"
+  preserveAspectRatio="none"
   aria-hidden="true"
   focusable="false"
 >
-  <rect width="1600" height="620" fill="#e8d9be" />
-  <circle cx="1210" cy="196" r="92" fill="#d9a441" />
-  <path d="M0 268h1600v72H0z" fill="#c9b894" />
-  <path
-    d="M0 268c214-46 410-54 588-25s374 43 606 11 338-43 406-29v63H0z"
-    fill="#8c9c6e"
-  />
-  <path d="M0 350c267-39 499-25 748 7s499 36 852-14v277H0z" fill="#6e8455" />
-  <path d="M0 436c303-36 534-11 800 21s517 22 800-25v188H0z" fill="#4f6b43" />
-  <path d="M0 520c320-29 569 4 836 29s498 7 764-21v92H0z" fill="#3f5638" />
-  <g stroke="#2e4029" stroke-width="2.6" opacity="0.45" fill="none">
-    <path d="M107 620c71-60 171-93 285-100" />
-    <path d="M338 620c60-53 149-82 249-89" />
-    <path d="M587 620c50-46 132-71 221-78" />
-    <path d="M836 620c43-39 117-60 199-67" />
-    <path d="M1085 620c36-32 103-53 178-59" />
-    <path d="M1325 620c32-28 89-46 156-52" />
+  <rect width="1600" height="620" fill="#ecdcbc" />
+  <path d="M0 330C160 300 280 286 420 300S700 270 860 284 1180 262 1360 280 1540 290 1600 284V420H0Z" fill="#c4ae84" />
+  <path d="M0 372C240 352 520 348 800 360S1300 372 1600 352V460H0Z" fill="#8a7a4f" />
+  <path d="M0 438C300 420 560 424 820 438S1320 450 1600 426V620H0Z" fill="#6f8a4c" />
+  <path d="M0 438C300 420 560 424 820 438S1320 450 1600 426" stroke="#a8b77c" stroke-width="4" fill="none" vector-effect="non-scaling-stroke" />
+  <path d="M0 500C280 486 560 492 840 506S1340 512 1600 492V620H0Z" fill="#55753f" />
+  <path d="M0 500C280 486 560 492 840 506S1340 512 1600 492" stroke="#8fa468" stroke-width="4" fill="none" vector-effect="non-scaling-stroke" />
+  <path d="M0 562C300 552 600 558 880 570S1360 572 1600 556V620H0Z" fill="#3e5a32" />
+</svg>
+
+<svg
+  class="field field--subject"
+  viewBox="880 0 720 620"
+  preserveAspectRatio="xMaxYMax meet"
+  aria-hidden="true"
+  focusable="false"
+>
+  <defs>
+    <!-- Hallikar bullock, facing left, ground at y=130. -->
+    <symbol id="bullock" viewBox="-4 0 196 132" overflow="visible">
+      <path
+        d="M28 48C34 30 44 14 62 1C50 18 44 32 40 49C46 44 52 32 62 27C72 22 80 29 86 35C110 33 150 31 172 39C178 44 180 52 178 60L182 62C186 80 186 95 184 104L191 115L178 113L180 102C180 90 178 77 176 67C176 80 172 90 168 95L171 128L162 130L158 99L154 99L152 128L143 130L141 97C120 97 96 97 81 95L81 128L72 130L70 97L66 97L62 128L53 130L51 93C40 90 31 81 26 73C20 77 11 83 4 81C-2 79-2 68 4 62C10 56 20 50 28 48Z"
+      />
+      <path d="M33 52C40 50 47 52 50 56C45 58 38 57 33 52Z" />
+    </symbol>
+
+    <!-- Ragi plant: blades plus a stalk ending in the curled 'fingers'. -->
+    <symbol id="ragi" viewBox="-40 -120 80 120" overflow="visible">
+      <g fill="none" stroke-linecap="round">
+        <path d="M0 0C-4-30-18-50-34-62M0 0C6-26 20-44 36-52M0 0C-2-20-8-34-16-44" stroke-width="3.5" />
+        <path d="M0 0C1-40 2-70 0-92" stroke-width="3" />
+        <path
+          d="M0-92C-8-98-14-106-12-116M0-92C-3-102-3-110 2-118M0-92C5-100 12-104 14-114M0-92C-10-94-18-98-22-106M0-92C9-93 17-96 22-104"
+          stroke-width="3"
+        />
+      </g>
+    </symbol>
+
+    <!-- Coconut palm, base at 0,0. -->
+    <symbol id="palm" viewBox="-60 -170 120 170" overflow="visible">
+      <path d="M-3 0C2-50 6-110 0-150L5-150C12-110 8-50 4 0Z" />
+      <g fill="none" stroke-width="5" stroke-linecap="round">
+        <path d="M2-150C-14-160-34-158-52-140" />
+        <path d="M2-150C-6-168-22-176-40-172" />
+        <path d="M2-150C10-170 28-176 44-168" />
+        <path d="M2-150C20-160 40-154 54-136" />
+        <path d="M2-150C-8-146-16-132-22-116" />
+        <path d="M2-150C12-144 20-130 24-114" />
+      </g>
+    </symbol>
+
+    <!-- Fades the redrawn bands in from the subject's left edge. -->
+    <linearGradient id="fade-in" x1="880" x2="1010" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0" />
+      <stop offset="1" stop-color="#fff" stop-opacity="1" />
+    </linearGradient>
+    <mask id="fade-left" maskUnits="userSpaceOnUse" x="880" y="0" width="720" height="620">
+      <rect x="880" y="0" width="720" height="620" fill="url(#fade-in)" />
+    </mask>
+  </defs>
+
+  <!-- Sun, setting behind the hills -->
+  <circle cx="1240" cy="300" r="176" fill="#e0a526" opacity="0.18" />
+  <circle cx="1240" cy="300" r="132" fill="#e0a526" />
+
+  <g mask="url(#fade-left)">
+    <path d="M880 282C1000 270 1180 262 1360 280S1540 290 1600 284V420H880Z" fill="#c4ae84" />
+    <path d="M880 362C1060 366 1300 372 1600 352V460H880Z" fill="#8a7a4f" />
+    <g stroke="#6d5f3b" stroke-width="2" opacity="0.6" fill="none">
+      <path d="M900 380C1060 376 1240 380 1600 368" />
+      <path d="M880 392C1020 388 1220 394 1600 382" />
+    </g>
+  </g>
+
+  <!-- Palms on the horizon -->
+  <g fill="#7d6a49" stroke="#7d6a49">
+    <use href="#palm" x="-60" y="-170" width="120" height="170" transform="translate(980 352) scale(0.5)" />
+    <use href="#palm" x="-60" y="-170" width="120" height="170" transform="translate(1520 352) scale(0.6)" />
+    <use href="#palm" x="-60" y="-170" width="120" height="170" transform="translate(1560 356) scale(0.45)" />
+  </g>
+
+  <!-- Bullocks, plough and ploughman, silhouetted against the sun -->
+  <g fill="#2a1d12" stroke="#2a1d12">
+    <use href="#bullock" width="196" height="132" transform="translate(1092 256) scale(0.92)" fill="#5a4330" stroke="#5a4330" />
+    <use href="#bullock" width="196" height="132" transform="translate(1050 270)" />
+    <path d="M1084 306h44" stroke-width="7" stroke-linecap="round" fill="none" />
+    <path d="M1104 306L1328 386" stroke-width="5" stroke-linecap="round" fill="none" />
+    <path d="M1316 380L1338 400L1352 392L1334 376Z" stroke="none" />
+    <path d="M1330 384L1360 338" stroke-width="4" stroke-linecap="round" fill="none" />
+    <g transform="translate(1388 270)" stroke="none">
+      <path d="M-11 10C-12 2-6-4 2-4C10-4 14 2 12 10C6 7-4 7-11 10Z" />
+      <circle cx="0" cy="18" r="8.5" />
+      <path d="M-11 30C-4 27 6 27 12 30L10 70L-9 70Z" />
+      <path d="M-10 30L-30 52L-26 57L-6 40Z" />
+      <path d="M-12 69H12L14 104H-14Z" />
+      <path d="M-9 104H-2L-3 128H-11ZM3 104H10L12 128H4Z" />
+    </g>
+  </g>
+
+  <!-- Front terraces, over the plough share so it sits in the field -->
+  <g mask="url(#fade-left)">
+    <path d="M880 436C1060 442 1320 450 1600 426V620H880Z" fill="#6f8a4c" />
+    <path d="M880 436C1060 442 1320 450 1600 426" stroke="#a8b77c" stroke-width="4" fill="none" />
+    <path d="M880 505C1060 510 1340 512 1600 492V620H880Z" fill="#55753f" />
+    <path d="M880 505C1060 510 1340 512 1600 492" stroke="#8fa468" stroke-width="4" fill="none" />
+    <path d="M880 569C1060 574 1360 572 1600 556V620H880Z" fill="#3e5a32" />
+  </g>
+
+  <!-- Ragi in the foreground -->
+  <g stroke="#26381f">
+    <use href="#ragi" x="-40" y="-120" width="80" height="120" transform="translate(1020 626) scale(0.9)" />
+    <use href="#ragi" x="-40" y="-120" width="80" height="120" transform="translate(1075 630) scale(1.1)" />
+    <use href="#ragi" x="-40" y="-120" width="80" height="120" transform="translate(1140 628) scale(0.8)" />
+    <use href="#ragi" x="-40" y="-120" width="80" height="120" transform="translate(1440 630) scale(1.2)" />
+    <use href="#ragi" x="-40" y="-120" width="80" height="120" transform="translate(1510 628) scale(0.95)" />
+    <use href="#ragi" x="-40" y="-120" width="80" height="120" transform="translate(1570 632) scale(1.05)" />
   </g>
 </svg>
+
+<!-- Paddy seedling rows: a repeating texture, drawn by CSS so it never
+     stretches with the landscape. -->
+<div class="field-paddy" aria-hidden="true"></div>
 
 <style>
   .field {
     position: absolute;
-    inset: 0;
-    width: 100%;
+    top: 0;
     height: 100%;
     display: block;
+  }
+
+  .field--land {
+    left: 0;
+    width: 100%;
+  }
+
+  /* Fixed proportions, pinned right, full hero height. */
+  .field--subject {
+    right: 0;
+    width: auto;
+    aspect-ratio: 720 / 620;
+  }
+
+  /* Above both layers so the texture runs the full width; it starts below
+     the ridge, so it never crosses the bullocks. */
+  .field-paddy {
+    position: absolute;
+    inset-inline: 0;
+    /* The terraces start at 438/620 of the hero's height. */
+    top: 70.6%;
+    bottom: 0;
+    opacity: 0.45;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='14'%3E%3Cpath d='M11 13v-7M11 13l-4-6M11 13l4-6' stroke='%232f4a2c' stroke-width='1.4' fill='none'/%3E%3C/svg%3E")
+      repeat;
+  }
+
+  @media (max-width: 63.99rem) {
+    .field--subject {
+      display: none;
+    }
   }
 </style>

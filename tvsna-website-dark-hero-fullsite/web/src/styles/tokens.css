@@ -21,6 +21,12 @@
   --paddy: #3f6b4a;
   --ink: #4a3f35;
 
+  /* Materials of the farm and the home, used for cultural accents. */
+  --turmeric: #e0a526;
+  --sandal: #efe3c8;
+  --ragi: #8a4b2f;
+  --banana-leaf: #2f6b3a;
+
   /* Surfaces */
   --surface: #ffffff;
   --surface-sunk: #f4eddf;
@@ -80,6 +86,7 @@
   --font-display: 'Fraunces Variable', 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-tamil: 'Noto Serif Tamil', 'Latha', 'Nirmala UI', serif;
+  --font-kannada: 'Noto Serif Kannada', 'Tunga', 'Nirmala UI', serif;
 }
 
 /*

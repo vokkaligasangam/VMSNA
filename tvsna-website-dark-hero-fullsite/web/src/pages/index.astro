@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import FieldIllustration from '../components/home/FieldIllustration.astro';
+import KolamDivider from '../components/home/KolamDivider.astro';
 import { site } from '../config/site';
 
 const now = new Date();
@@ -34,6 +35,10 @@ const fmt = (d: Date) =>
     <div class="hero__scrim"></div>
     <div class="container hero__inner on-dark">
       <p class="kicker">Tamil Nadu Vokkaligas in North America</p>
+      <p class="hero__word">
+        <span class="hero__kn" lang="kn">ಒಕ್ಕಲು</span>
+        <span class="hero__gloss"><i>okkalu</i> — family, clan. The word our name is often traced to.</span>
+      </p>
       <h1>The fields we came from,<br />the families we are now</h1>
       <p class="hero__lead">
         Seven chapters across the United States, Canada and India — keeping our
@@ -46,6 +51,8 @@ const fmt = (d: Date) =>
       </div>
     </div>
   </section>
+
+  <KolamDivider class="hero__kolam" />
 
   <section class="section">
     <div class="container">
@@ -94,6 +101,46 @@ const fmt = (d: Date) =>
           family regardless of faith or practice.
         </p>
         <p><a href="/about/">More about who we are</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section harvest">
+    <div class="container harvest__inner">
+      <svg class="harvest__art" viewBox="0 0 220 240" aria-hidden="true" focusable="false">
+        <g stroke-linecap="round" fill="none">
+          <path d="M70 236L132 8" stroke="#5f7a3a" stroke-width="12" />
+          <path d="M150 236L88 8" stroke="#6f8a4c" stroke-width="12" />
+          <g stroke="#efe3c8" stroke-width="3">
+            <path d="M80 200l12 3M92 156l12 3M104 112l12 3M116 68l12 3" />
+            <path d="M140 200l-12 3M128 156l-12 3M116 112l-12 3M104 68l-12 3" />
+          </g>
+          <path d="M132 10C112 4 98 18 92 36M132 10C150 0 170 6 180 20M132 10C134 28 128 44 116 54" stroke="#3f6b4a" stroke-width="5" />
+          <path d="M88 10C108 4 122 18 128 36M88 10C70 0 50 6 40 20M88 10C86 28 92 44 104 54" stroke="#2f6b3a" stroke-width="5" />
+        </g>
+        <g>
+          <ellipse cx="110" cy="226" rx="44" ry="10" fill="#b4532a" opacity="0.25" />
+          <circle cx="94" cy="214" r="9" fill="#8a4b2f" />
+          <circle cx="112" cy="218" r="9" fill="#e0a526" />
+          <circle cx="128" cy="212" r="9" fill="#8a4b2f" />
+          <circle cx="104" cy="202" r="8" fill="#e0a526" />
+          <circle cx="120" cy="200" r="8" fill="#8a4b2f" />
+        </g>
+      </svg>
+      <div>
+        <p class="kicker">Our harvest season · January</p>
+        <h2>Sankranti and Pongal, the way our families kept them</h2>
+        <!-- Draft copy: confirm with the board that these customs match how
+             member families observe the season before this goes live. -->
+        <ul class="harvest__list">
+          <li><strong>Ellu-bella.</strong> Sesame, jaggery and coconut shared from house to house.</li>
+          <li><strong>The cattle's day.</strong> Bullocks washed, horns painted and garlanded, in thanks to the animals who work the land.</li>
+          <li><strong>Sugarcane and the new crop.</strong> The first of the harvest cooked and shared with neighbours.</li>
+        </ul>
+        <p class="harvest__p">
+          Every chapter holds a harvest gathering. Bring the children.{' '}
+          <a href="/events/">See this season's events</a>.
+        </p>
       </div>
     </div>
   </section>
@@ -178,6 +225,7 @@ const fmt = (d: Date) =>
   </section>
 
   <section class="join on-dark">
+    <KolamDivider tone="dark" class="join__kolam" />
     <div class="container join__inner">
       <div>
         <h2>Join the Sangam</h2>
@@ -217,8 +265,25 @@ const fmt = (d: Date) =>
       100deg,
       rgb(31 23 16 / 88%) 0%,
       rgb(31 23 16 / 72%) 48%,
-      rgb(31 23 16 / 55%) 100%
+      rgb(31 23 16 / 64%) 100%
     );
+  }
+
+  /*
+    On wide screens the text stops well short of the right edge, so the far
+    right can lighten to let the bullocks and sun read. Below this width the
+    lead and kicker wrap across the full hero, over the pale sky, so the right
+    edge stays dark (64% keeps the 13px kicker above 4.5:1 at phone width).
+  */
+  @media (min-width: 64rem) {
+    .hero__scrim {
+      background: linear-gradient(
+        100deg,
+        rgb(31 23 16 / 88%) 0%,
+        rgb(31 23 16 / 74%) 50%,
+        rgb(31 23 16 / 34%) 100%
+      );
+    }
   }
 
   .hero__inner {
@@ -245,6 +310,99 @@ const fmt = (d: Date) =>
     margin-top: var(--s-6);
   }
 
+  .hero__word {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-2) var(--s-4);
+    margin-top: var(--s-5);
+  }
+
+  .hero__kn {
+    font-family: var(--font-kannada);
+    font-weight: 600;
+    font-size: clamp(2.5rem, 1.8rem + 3vw, 4.5rem);
+    line-height: 1.1;
+    color: var(--gold-light);
+  }
+
+  .hero__gloss {
+    font-size: var(--t-sm);
+    /* Same colour as the lead: the muted token is under AA at 14px here. */
+    color: #ede2ce;
+    max-width: 30ch;
+  }
+
+  .hero__kolam {
+    margin-top: var(--s-4);
+  }
+
+  .harvest {
+    background: var(--sandal);
+  }
+
+  .harvest__inner {
+    display: grid;
+    gap: var(--s-6);
+    align-items: center;
+  }
+
+  @media (min-width: 52rem) {
+    .harvest__inner {
+      grid-template-columns: 14rem 1fr;
+      gap: var(--s-8);
+    }
+  }
+
+  .harvest__art {
+    width: 100%;
+    max-width: 13rem;
+    height: auto;
+    justify-self: center;
+  }
+
+  .harvest h2 {
+    margin-top: var(--s-3);
+    max-width: 24ch;
+  }
+
+  .harvest__list {
+    margin: var(--s-5) 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s-3);
+    max-width: 60ch;
+  }
+
+  .harvest__list li {
+    padding-left: var(--s-5);
+    position: relative;
+  }
+
+  .harvest__list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--terra);
+  }
+
+  .harvest__list strong {
+    color: var(--text);
+  }
+
+  .harvest__p {
+    margin-top: var(--s-5);
+  }
+
+  .join__kolam {
+    margin-bottom: var(--s-7);
+  }
+
   .pillars {
     display: grid;
     gap: var(--s-6);
@@ -256,13 +414,16 @@ const fmt = (d: Date) =>
     margin-bottom: var(--s-3);
   }
 
+  /* A three-dot kolam in place of a plain rule. */
   .pillar__h::before {
     content: '';
     display: block;
-    width: 2.25rem;
-    height: 3px;
-    background: var(--terra);
+    width: 3.5rem;
+    height: 1rem;
     margin-bottom: var(--s-4);
+    background: var(--terra);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 16'%3E%3Cg fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M2 8C2 1 20 1 20 8S38 15 38 8 54 1 54 8'/%3E%3Cpath d='M2 8C2 15 20 15 20 8S38 1 38 8 54 15 54 8'/%3E%3C/g%3E%3Ccircle cx='11' cy='8' r='1.8'/%3E%3Ccircle cx='29' cy='8' r='1.8'/%3E%3Ccircle cx='46' cy='8' r='1.8'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 16'%3E%3Cg fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M2 8C2 1 20 1 20 8S38 15 38 8 54 1 54 8'/%3E%3Cpath d='M2 8C2 15 20 15 20 8S38 1 38 8 54 15 54 8'/%3E%3C/g%3E%3Ccircle cx='11' cy='8' r='1.8'/%3E%3Ccircle cx='29' cy='8' r='1.8'/%3E%3Ccircle cx='46' cy='8' r='1.8'/%3E%3C/svg%3E") center / contain no-repeat;
   }
 
   .mission {
@@ -395,7 +556,7 @@ const fmt = (d: Date) =>
 
   .join {
     background: var(--soil);
-    padding-block: var(--s-8);
+    padding-block: var(--s-4) var(--s-8);
   }
 
   .join__inner {

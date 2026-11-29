@@ -1,0 +1,52 @@
+---
+/*
+  Kolam / rangavalli divider: a row of dots with two interlaced lines looping
+  around each one, the chain pattern families draw at the threshold. Shared by
+  Kannada and Tamil homes and domestic rather than devotional, so it carries
+  culture without religious imagery.
+
+  Decorative only. `tone` picks the line colour for light or dark surfaces.
+*/
+interface Props {
+  tone?: 'light' | 'dark';
+  class?: string;
+}
+const { tone = 'light', class: className } = Astro.props;
+const id = `kolam-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<svg
+  class:list={['kolam', `kolam--${tone}`, className]}
+  height="28"
+  aria-hidden="true"
+  focusable="false"
+>
+  <defs>
+    <pattern id={id} width="56" height="28" patternUnits="userSpaceOnUse">
+      <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <path d="M0 14C0 3 28 3 28 14S56 25 56 14" />
+        <path d="M0 14C0 25 28 25 28 14S56 3 56 14" />
+      </g>
+      <circle cx="14" cy="14" r="2.2" fill="currentColor" />
+      <circle cx="42" cy="14" r="2.2" fill="currentColor" />
+    </pattern>
+  </defs>
+  <rect width="100%" height="28" fill={`url(#${id})`} />
+</svg>
+
+<style>
+  .kolam {
+    display: block;
+    width: 100%;
+  }
+
+  .kolam--light {
+    color: var(--terra);
+    opacity: 0.55;
+  }
+
+  .kolam--dark {
+    color: var(--gold);
+    opacity: 0.5;
+  }
+</style>
