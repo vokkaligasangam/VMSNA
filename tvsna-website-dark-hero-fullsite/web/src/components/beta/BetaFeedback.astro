@@ -1,0 +1,563 @@
+---
+/*
+  Beta feedback tab and panel.
+
+  Rendered only on preview-channel builds (npm run deploy:preview) and in
+  local dev — never on vmsna.org. See BaseLayout.astro.
+
+  A reviewer picks a type, optionally rates the page, writes a note, and may
+  leave a name and email if they want a reply. The page address, screen size
+  and browser are attached automatically. The note is written to Firestore
+  (betaFeedback); a Cloud Function (functions/src/betaFeedback.ts) emails the
+  team and opens a GitHub issue WITHOUT the reviewer's name or email.
+
+  Field names and limits must match validBetaFeedback() in firestore.rules.
+*/
+const types = [
+  { value: 'Bug', label: 'Something’s broken', icon: '<path d="M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0Z"/><path d="M12 9v9M4 13h4M16 13h4M5 7l3 2M19 7l-3 2M5 19l3-2M19 19l-3-2"/>' },
+  { value: 'Confusing', label: 'Confusing', icon: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>' },
+  { value: 'Wording', label: 'Wording', icon: '<path d="M5 18 10.5 5h1L17 18M7.2 13.5h7.6"/><path d="M19 9v9"/>' },
+  { value: 'Idea', label: 'Idea', icon: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3Z"/>' },
+  { value: 'Praise', label: 'I like this', icon: '<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/>' },
+];
+const icon = (p: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+---
+
+<button class="bfb-tab" type="button" data-bfb-open aria-haspopup="dialog">
+  <Fragment set:html={icon('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12Z"/>')} />
+  <span>Feedback</span>
+</button>
+
+<dialog class="bfb" data-bfb aria-labelledby="bfb-h">
+  <form class="bfb__form" data-bfb-form novalidate>
+    <header class="bfb__head">
+      <div>
+        <p class="bfb__kicker">Beta preview</p>
+        <h2 id="bfb-h">Tell us about this page</h2>
+        <p class="bfb__page" data-bfb-page></p>
+      </div>
+      <button type="button" class="bfb__x" data-bfb-close aria-label="Close">
+        <Fragment set:html={icon('<path d="M6 6l12 12M18 6 6 18"/>')} />
+      </button>
+    </header>
+
+    <fieldset class="bfb__types">
+      <legend class="bfb__label">What kind of feedback?</legend>
+      <div class="bfb__chips">
+        {
+          types.map((t) => (
+            <label class="bfb__chip">
+              <input type="radio" name="type" value={t.value} required />
+              <span>
+                <Fragment set:html={icon(t.icon)} />
+                {t.label}
+              </span>
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+
+    <fieldset class="bfb__rating">
+      <legend class="bfb__label">How does this page feel overall? <span class="bfb__opt">optional</span></legend>
+      <div class="bfb__stars">
+        {
+          [1, 2, 3, 4, 5].map((n) => (
+            <label class="bfb__star" title={`${n} of 5`}>
+              <input type="radio" name="rating" value={n} />
+              <Fragment set:html={icon('<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"/>')} />
+              <span class="visually-hidden">{n} of 5</span>
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+
+    <div class="bfb__field">
+      <label class="bfb__label" for="bfb-comment">What did you notice?</label>
+      <textarea
+        id="bfb-comment"
+        name="comment"
+        rows="4"
+        maxlength="2000"
+        required
+        placeholder="Be as specific as you can — what you tried, what you expected, what happened."
+      ></textarea>
+    </div>
+
+    <details class="bfb__reply">
+      <summary>Want a reply? Add your name and email</summary>
+      <div class="bfb__two">
+        <div class="bfb__field">
+          <label class="bfb__label" for="bfb-name">Name</label>
+          <input id="bfb-name" name="name" type="text" maxlength="120" autocomplete="name" />
+        </div>
+        <div class="bfb__field">
+          <label class="bfb__label" for="bfb-email">Email</label>
+          <input id="bfb-email" name="email" type="email" maxlength="200" autocomplete="email" />
+        </div>
+      </div>
+    </details>
+
+    <p class="bfb__status" data-bfb-status role="status" hidden></p>
+
+    <div class="bfb__foot">
+      <p class="bfb__note">
+        Goes to the website team. Your name and email are never put on our issue tracker or shown anywhere.
+      </p>
+      <button class="btn btn--primary" type="submit" data-bfb-submit>Send feedback</button>
+    </div>
+  </form>
+
+  <div class="bfb__done" data-bfb-done hidden>
+    <span class="bfb__tick" aria-hidden="true">
+      <svg viewBox="0 0 20 20"><path d="m5 10.5 3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    </span>
+    <h2>Thank you — that helps.</h2>
+    <p>The team goes through feedback every week. Keep going with the pages on the <a href="/beta/">beta guide</a>.</p>
+    <div class="bfb__done-actions">
+      <button class="btn btn--primary" type="button" data-bfb-again>Send another</button>
+      <button class="btn btn--ghost" type="button" data-bfb-close>Close</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('[data-bfb]')!;
+  const form = dialog.querySelector<HTMLFormElement>('[data-bfb-form]')!;
+  const done = dialog.querySelector<HTMLElement>('[data-bfb-done]')!;
+  const status = dialog.querySelector<HTMLElement>('[data-bfb-status]')!;
+  const submit = dialog.querySelector<HTMLButtonElement>('[data-bfb-submit]')!;
+  const pageLabel = dialog.querySelector<HTMLElement>('[data-bfb-page]')!;
+
+  const say = (msg: string, tone: 'error' | 'info' = 'error') => {
+    status.hidden = !msg;
+    status.dataset.tone = tone;
+    status.textContent = msg;
+  };
+
+  function open() {
+    pageLabel.textContent = `Page: ${location.pathname}`;
+    form.hidden = false;
+    done.hidden = true;
+    say('');
+    dialog.showModal();
+  }
+
+  document.querySelectorAll('[data-bfb-open]').forEach((b) => b.addEventListener('click', open));
+  dialog.querySelectorAll('[data-bfb-close]').forEach((b) => b.addEventListener('click', () => dialog.close()));
+  // Click on the backdrop closes.
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.querySelector('[data-bfb-again]')!.addEventListener('click', () => {
+    form.reset();
+    form.hidden = false;
+    done.hidden = true;
+    form.querySelector<HTMLInputElement>('input[name="type"]')?.focus();
+  });
+
+  // Other scripts (e.g. the /beta/ guide) can open the panel.
+  window.addEventListener('vmsna:beta-feedback', open);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    say('');
+
+    const fd = new FormData(form);
+    const type = String(fd.get('type') ?? '');
+    const comment = String(fd.get('comment') ?? '').trim();
+    const name = String(fd.get('name') ?? '').trim();
+    const email = String(fd.get('email') ?? '').trim();
+    const rating = Number(fd.get('rating') ?? 0);
+
+    if (!type) return say('Please choose what kind of feedback this is.');
+    if (!comment) {
+      form.querySelector<HTMLTextAreaElement>('textarea')!.focus();
+      return say('Please write a few words about what you noticed.');
+    }
+    if (email && !form.querySelector<HTMLInputElement>('#bfb-email')!.checkValidity()) {
+      return say('That email address does not look right.');
+    }
+
+    const payload: Record<string, unknown> = {
+      type,
+      comment: comment.slice(0, 2000),
+      page: (location.pathname + location.search).slice(0, 300),
+      viewport: `${innerWidth}x${innerHeight}`,
+      userAgent: navigator.userAgent.slice(0, 300),
+      status: 'new',
+    };
+    if (rating >= 1 && rating <= 5) payload.rating = rating;
+    if (name) payload.name = name.slice(0, 120);
+    if (email) payload.email = email.slice(0, 200);
+
+    submit.disabled = true;
+    submit.textContent = 'Sending…';
+    try {
+      const [{ db }, { collection, addDoc, serverTimestamp }] = await Promise.all([
+        import('../../lib/firebase'),
+        import('firebase/firestore'),
+      ]);
+      await addDoc(collection(db(), 'betaFeedback'), { ...payload, submittedAt: serverTimestamp() });
+      form.reset();
+      form.hidden = true;
+      done.hidden = false;
+      markReviewed(location.pathname);
+    } catch (error) {
+      console.error('Beta feedback failed', error);
+      say('Sorry — that did not send. Please try again in a moment.');
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Send feedback';
+    }
+  });
+
+  /* Sending feedback about a page ticks it off on the reviewer's /beta/ checklist. */
+  function markReviewed(path: string) {
+    try {
+      const key = 'vmsna-beta-reviewed';
+      const set = new Set<string>(JSON.parse(localStorage.getItem(key) ?? '[]'));
+      set.add(path);
+      localStorage.setItem(key, JSON.stringify([...set]));
+    } catch {
+      /* storage unavailable: the checklist simply does not tick itself */
+    }
+  }
+</script>
+
+<style>
+  .bfb-tab {
+    position: fixed;
+    right: 0;
+    top: 58%;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-3) var(--s-3);
+    border: 0;
+    border-radius: 10px 0 0 10px;
+    background: var(--terra);
+    color: #fff;
+    font: inherit;
+    font-size: var(--t-sm);
+    font-weight: 600;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    box-shadow: 0 10px 24px -12px rgb(31 23 16 / 60%);
+    cursor: pointer;
+    transition: background 0.15s, padding 0.15s;
+  }
+
+  .bfb-tab:hover {
+    background: var(--terra-dark);
+    padding-right: var(--s-4);
+  }
+
+  .bfb-tab:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .bfb-tab :global(svg) {
+    width: 1.1rem;
+    height: 1.1rem;
+    transform: rotate(90deg);
+  }
+
+  @media print {
+    .bfb-tab {
+      display: none;
+    }
+  }
+
+  .bfb {
+    /* The global reset zeroes margins; a modal dialog centres with auto. */
+    margin: auto;
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: #fff;
+    color: var(--text-body);
+    box-shadow: 0 30px 70px -30px rgb(0 0 0 / 65%);
+  }
+
+  .bfb::backdrop {
+    background: rgb(31 23 16 / 55%);
+  }
+
+  .bfb[open] {
+    animation: bfb-in 0.2s ease;
+  }
+
+  .bfb__form,
+  .bfb__done {
+    padding: var(--s-5);
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .bfb__head {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s-3);
+  }
+
+  .bfb__kicker {
+    font-size: var(--t-xs);
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--terra-dark);
+  }
+
+  .bfb h2 {
+    margin-top: var(--s-1);
+    font-size: var(--t-xl);
+    color: var(--text);
+  }
+
+  .bfb__page {
+    margin-top: var(--s-1);
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+    word-break: break-all;
+  }
+
+  .bfb__x {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-sunk);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .bfb__x :global(svg) {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .bfb fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .bfb__label {
+    display: block;
+    margin-bottom: var(--s-2);
+    padding: 0;
+    font-size: var(--t-sm);
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .bfb__opt {
+    margin-left: var(--s-1);
+    font-size: var(--t-xs);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .bfb__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+
+  .bfb__chip,
+  .bfb__star {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .bfb__chip input,
+  .bfb__star input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .bfb__chip span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 2.5rem;
+    padding: var(--s-2) var(--s-3);
+    border: 1.5px solid var(--line-strong);
+    border-radius: 999px;
+    font-size: var(--t-sm);
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+
+  .bfb__chip :global(svg) {
+    width: 1.05rem;
+    height: 1.05rem;
+  }
+
+  .bfb__chip:hover span {
+    border-color: var(--terra);
+  }
+
+  .bfb__chip input:checked + span {
+    border-color: var(--soil);
+    background: var(--soil);
+    color: #fff;
+  }
+
+  .bfb__chip input:focus-visible + span,
+  .bfb__star input:focus-visible + :global(svg) {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .bfb__stars {
+    display: flex;
+    gap: var(--s-1);
+  }
+
+  .bfb__star :global(svg) {
+    display: block;
+    width: 2rem;
+    height: 2rem;
+    padding: 2px;
+    color: var(--line-strong);
+    border-radius: 6px;
+    transition: color 0.12s, fill 0.12s;
+  }
+
+  /* Fill every star up to the chosen one (and the hovered one). */
+  .bfb__stars:has(.bfb__star:nth-child(1) input:checked) .bfb__star:nth-child(-n + 1) :global(svg),
+  .bfb__stars:has(.bfb__star:nth-child(2) input:checked) .bfb__star:nth-child(-n + 2) :global(svg),
+  .bfb__stars:has(.bfb__star:nth-child(3) input:checked) .bfb__star:nth-child(-n + 3) :global(svg),
+  .bfb__stars:has(.bfb__star:nth-child(4) input:checked) .bfb__star:nth-child(-n + 4) :global(svg),
+  .bfb__stars:has(.bfb__star:nth-child(5) input:checked) .bfb__star:nth-child(-n + 5) :global(svg) {
+    color: var(--gold);
+    fill: var(--gold);
+  }
+
+  .bfb__field {
+    display: grid;
+    gap: 0;
+  }
+
+  .bfb textarea,
+  .bfb input[type='text'],
+  .bfb input[type='email'] {
+    width: 100%;
+    padding: var(--s-3);
+    background: var(--cream);
+    color: var(--text);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    font: inherit;
+    font-size: var(--t-sm);
+  }
+
+  .bfb textarea:focus,
+  .bfb input:focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
+  }
+
+  .bfb textarea {
+    resize: vertical;
+  }
+
+  .bfb__reply summary {
+    cursor: pointer;
+    font-size: var(--t-sm);
+    color: var(--terra-dark);
+  }
+
+  .bfb__two {
+    display: grid;
+    gap: var(--s-3);
+    margin-top: var(--s-3);
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  }
+
+  .bfb__status {
+    padding: var(--s-3);
+    border-radius: var(--radius);
+    font-size: var(--t-sm);
+    background: #f6e3dc;
+    color: #7a2c12;
+  }
+
+  .bfb__foot {
+    display: grid;
+    gap: var(--s-3);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
+  }
+
+  .bfb__note {
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .bfb__foot .btn {
+    justify-self: start;
+  }
+
+  .bfb__done {
+    justify-items: center;
+    text-align: center;
+    padding-block: var(--s-7);
+  }
+
+  .bfb__tick {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: var(--paddy);
+    color: #fff;
+    box-shadow: 0 0 0 8px rgb(63 107 74 / 12%);
+  }
+
+  .bfb__tick svg {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .bfb__done p {
+    max-width: 38ch;
+    font-size: var(--t-sm);
+  }
+
+  .bfb__done-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    justify-content: center;
+  }
+
+  @keyframes bfb-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bfb[open] {
+      animation: none;
+    }
+  }
+</style>

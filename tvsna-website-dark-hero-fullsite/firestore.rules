@@ -251,6 +251,34 @@ service cloud.firestore {
              && request.resource.data.keys().size() <= 14;
     }
 
+    // Beta-site feedback from the Feedback tab on preview builds
+    // (web/src/components/beta/BetaFeedback.astro). Anyone may send one; only
+    // admins may read. functions/src/betaFeedback.ts emails the team and opens
+    // a GitHub issue, then records the issue on the document.
+    match /betaFeedback/{docId} {
+      allow create: if validBetaFeedback();
+      allow read: if isAdmin();
+      allow update: if isAdmin() && onlyChanged(['status', 'notes']);
+      allow delete: if false;
+    }
+
+    function validBetaFeedback() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['type', 'comment', 'page', 'status', 'submittedAt'])
+             && d.keys().hasOnly(['type', 'comment', 'page', 'viewport', 'userAgent',
+                                  'rating', 'name', 'email', 'status', 'submittedAt'])
+             && d.status == 'new'
+             && d.submittedAt == request.time
+             && d.type in ['Bug', 'Confusing', 'Wording', 'Idea', 'Praise']
+             && d.comment is string && d.comment.size() > 0 && d.comment.size() <= 2000
+             && d.page is string && d.page.size() <= 300
+             && (!('viewport' in d) || (d.viewport is string && d.viewport.size() <= 40))
+             && (!('userAgent' in d) || (d.userAgent is string && d.userAgent.size() <= 300))
+             && (!('rating' in d) || (d.rating is int && d.rating >= 1 && d.rating <= 5))
+             && (!('name' in d) || (d.name is string && d.name.size() <= 120))
+             && (!('email' in d) || (d.email is string && d.email.size() <= 200));
+    }
+
     match /contactMessages/{docId} {
       allow create: if validContactMessage();
       allow read: if isAdmin();

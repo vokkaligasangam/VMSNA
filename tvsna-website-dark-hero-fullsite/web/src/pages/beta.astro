@@ -1,0 +1,472 @@
+---
+import PageLayout from '../layouts/PageLayout.astro';
+
+/*
+  The beta review guide.
+
+  Tells reviewers what to look at, page by page, and keeps their own progress
+  (a checklist stored in their browser). Sending feedback from a page with the
+  Feedback tab ticks that page off automatically (BetaFeedback.astro).
+
+  On a production build the guide is replaced by a short note: the Feedback
+  tab does not exist on vmsna.org.
+*/
+const isBeta = import.meta.env.PUBLIC_DEPLOY_ENV === 'preview' || import.meta.env.DEV;
+
+interface Item {
+  label: string;
+  href: string;
+  ask: string;
+}
+
+const groups: { title: string; kicker: string; note?: string; tone?: 'warn'; items: Item[] }[] = [
+  {
+    kicker: 'Start here',
+    title: 'Explore the site',
+    items: [
+      { label: 'Home', href: '/', ask: 'Is it clear in a few seconds who we are and what to do next?' },
+      { label: 'About', href: '/about/', ask: 'Does it describe the Sangam the way you would?' },
+      { label: 'Leadership', href: '/leadership/', ask: 'Are names, roles and photos right?' },
+      { label: 'Chapters', href: '/chapters/', ask: 'Is your region listed correctly, with the right contact?' },
+      { label: 'Events', href: '/events/', ask: 'Are dates and places right? Is anything missing?' },
+      { label: 'Media', href: '/media/', ask: 'Would you know how to share photos with us?' },
+      { label: 'Resources', href: '/resources/', ask: 'Is anything useful missing?' },
+      { label: 'Privacy', href: '/privacy/', ask: 'Is anything unclear or worrying?' },
+    ],
+  },
+  {
+    kicker: 'Live forms',
+    title: 'Join, give and ask for help',
+    tone: 'warn',
+    note: 'These forms are live. Look at them and comment freely, but only press Send or Pay if you really mean it — submissions go to the committee and payments are real.',
+    items: [
+      { label: 'Membership', href: '/membership/', ask: 'Are the tiers and prices easy to compare?' },
+      { label: 'Join', href: '/join/', ask: 'Is anything confusing or too long? (Please don’t submit.)' },
+      { label: 'Support', href: '/support/', ask: 'Would you feel comfortable asking for help here?' },
+      { label: 'Donate', href: '/donate/', ask: 'Is it clear where the money goes? (Please don’t pay.)' },
+      { label: 'Contact', href: '/contact/', ask: 'Can you find the right person to write to?' },
+    ],
+  },
+  {
+    kicker: 'Members only',
+    title: 'If you are already a member',
+    note: 'Sign in with your usual account. Skip this part if you are not a member yet.',
+    items: [
+      { label: 'Log in', href: '/login/', ask: 'Did signing in work first time?' },
+      { label: 'Your account', href: '/account/', ask: 'Is your information shown correctly?' },
+      { label: 'Directory', href: '/directory/', ask: 'Can you find people easily? Is anything shown that shouldn’t be?' },
+      { label: 'Mentorship', href: '/mentorship/', ask: 'Would you offer or ask for help here?' },
+    ],
+  },
+];
+
+const total = groups.reduce((n, g) => n + g.items.length, 0);
+
+const steps = [
+  { title: 'Open a page', body: 'Use the links below, on your phone and on a computer if you can.' },
+  { title: 'Look around', body: 'Read it, tap things, try the menus. Notice anything odd, unclear or missing.' },
+  { title: 'Tap Feedback', body: 'The orange tab on the right edge of every page. A sentence or two is plenty.' },
+];
+
+const lookFor = [
+  'Spelling, names, dates and facts that are wrong',
+  'Anything hard to read or tap on a phone',
+  'Links or buttons that go nowhere',
+  'Places where you were not sure what to do next',
+  'What you liked — that tells us what to keep',
+];
+
+const icon = (p: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const arrow = icon('<path d="M5 12h14M13 6l6 6-6 6"/>');
+const warn = icon('<path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4M12 17h.01"/>');
+---
+
+{
+  isBeta ? (
+    <PageLayout
+      title="Beta review guide"
+      heading="Help us test the new website"
+      kicker="Beta preview"
+      lead="You are looking at the new VMSNA website before it goes live. Spend a few minutes looking around and tell us what you notice — every note is read."
+      trust={['About 15 minutes', 'No account needed', 'Reviewed by the team every week']}
+      overlap
+      noindex
+    >
+      <section class="section">
+        <div class="container guide">
+          <div class="sheet lift">
+            <ol class="steps">
+              {steps.map((s, i) => (
+                <li>
+                  <span class="steps__n" aria-hidden="true">{i + 1}</span>
+                  <strong>{s.title}</strong>
+                  <span>{s.body}</span>
+                </li>
+              ))}
+            </ol>
+
+            <div class="meter" data-meter>
+              <div class="meter__top">
+                <strong>Your progress</strong>
+                <span>
+                  <span data-meter-done>0</span> of {total} pages reviewed
+                </span>
+              </div>
+              <div class="meter__bar" aria-hidden="true">
+                <i data-meter-bar style="width:0%" />
+              </div>
+              <p class="meter__note">Saved in this browser only. A page is ticked automatically when you send feedback from it.</p>
+            </div>
+
+            <div class="meter__actions">
+              <a class="btn btn--primary" href="/">Start with the home page</a>
+              <button class="btn btn--ghost" type="button" data-open-feedback>
+                Send general feedback
+              </button>
+            </div>
+          </div>
+
+          {groups.map((g) => (
+            <section class="group" aria-labelledby={`g-${g.kicker}`}>
+              <div class="section-head">
+                <p class="kicker">{g.kicker}</p>
+                <h2 id={`g-${g.kicker}`}>{g.title}</h2>
+              </div>
+              {g.note && (
+                <p class:list={['group__note', { 'group__note--warn': g.tone === 'warn' }]}>
+                  {g.tone === 'warn' && <Fragment set:html={warn} />}
+                  {g.note}
+                </p>
+              )}
+              <ul class="pages">
+                {g.items.map((it) => (
+                  <li class="pagerow" data-path={it.href}>
+                    <label class="pagerow__check">
+                      <input type="checkbox" data-check={it.href} />
+                      <span class="visually-hidden">Mark {it.label} as reviewed</span>
+                    </label>
+                    <div class="pagerow__text">
+                      <strong>{it.label}</strong>
+                      <span>{it.ask}</span>
+                    </div>
+                    <a class="pagerow__go" href={it.href}>
+                      Review <Fragment set:html={arrow} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+
+          <section class="tips">
+            <div class="card">
+              <h2>What to look for</h2>
+              <ul>
+                {lookFor.map((l) => (
+                  <li>{l}</li>
+                ))}
+              </ul>
+            </div>
+            <div class="card">
+              <h2>What happens to your feedback</h2>
+              <p>
+                It goes straight to the website team. We go through everything once a week, fix what we can on this
+                beta site, and email you when it is done if you left your address. Your name and email are never shown
+                anywhere.
+              </p>
+            </div>
+          </section>
+        </div>
+      </section>
+    </PageLayout>
+  ) : (
+    <PageLayout title="Beta review guide" heading="The beta has ended" kicker="Beta preview" lead="Thank you to everyone who helped test the new website." noindex>
+      <section class="section">
+        <div class="container">
+          <a class="btn btn--primary" href="/">Go to the home page</a>
+        </div>
+      </section>
+    </PageLayout>
+  )
+}
+
+<script>
+  const KEY = 'vmsna-beta-reviewed';
+  const read = (): Set<string> => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]'));
+    } catch {
+      return new Set();
+    }
+  };
+  const write = (s: Set<string>) => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify([...s]));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const boxes = [...document.querySelectorAll<HTMLInputElement>('[data-check]')];
+
+  function render() {
+    const done = read();
+    let n = 0;
+    boxes.forEach((b) => {
+      b.checked = done.has(b.dataset.check!);
+      b.closest('.pagerow')?.classList.toggle('pagerow--done', b.checked);
+      if (b.checked) n++;
+    });
+    const count = document.querySelector('[data-meter-done]');
+    const bar = document.querySelector<HTMLElement>('[data-meter-bar]');
+    if (count) count.textContent = String(n);
+    if (bar) bar.style.width = `${boxes.length ? Math.round((n / boxes.length) * 100) : 0}%`;
+  }
+
+  boxes.forEach((b) =>
+    b.addEventListener('change', () => {
+      const s = read();
+      if (b.checked) s.add(b.dataset.check!);
+      else s.delete(b.dataset.check!);
+      write(s);
+      render();
+    }),
+  );
+
+  document
+    .querySelector('[data-open-feedback]')
+    ?.addEventListener('click', () => window.dispatchEvent(new Event('vmsna:beta-feedback')));
+
+  // Ticks made on other pages show when the reviewer comes back.
+  window.addEventListener('pageshow', render);
+  render();
+</script>
+
+<style>
+  .guide {
+    display: grid;
+    gap: var(--s-8);
+  }
+
+  .steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-5);
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  }
+
+  .steps li {
+    display: grid;
+    gap: var(--s-1);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .steps strong {
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .steps__n {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    margin-bottom: var(--s-2);
+    border-radius: 50%;
+    background: var(--gold);
+    color: var(--soil);
+    font-weight: 600;
+    font-size: var(--t-sm);
+  }
+
+  .meter {
+    margin-top: var(--s-6);
+    padding-top: var(--s-5);
+    border-top: 1px dashed var(--line);
+  }
+
+  .meter__top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--s-2);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .meter__top strong {
+    color: var(--text);
+  }
+
+  .meter__bar {
+    margin-top: var(--s-3);
+    height: 10px;
+    border-radius: 999px;
+    background: var(--surface-sunk);
+    overflow: hidden;
+  }
+
+  .meter__bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--paddy);
+    transition: width 0.4s ease;
+  }
+
+  .meter__note {
+    margin-top: var(--s-2);
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .meter__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    margin-top: var(--s-5);
+  }
+
+  .group .section-head {
+    margin-bottom: var(--s-4);
+  }
+
+  .group__note {
+    display: flex;
+    gap: var(--s-3);
+    align-items: flex-start;
+    max-width: 70ch;
+    margin-bottom: var(--s-4);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .group__note--warn {
+    padding: var(--s-3) var(--s-4);
+    border-radius: var(--radius);
+    background: #f6e3dc;
+    color: #7a2c12;
+  }
+
+  .group__note :global(svg) {
+    flex: none;
+    width: 1.2rem;
+    height: 1.2rem;
+    margin-top: 2px;
+  }
+
+  .pages {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-2);
+  }
+
+  .pagerow {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: var(--s-4);
+    align-items: center;
+    padding: var(--s-3) var(--s-4);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .pagerow--done {
+    background: color-mix(in srgb, var(--paddy) 6%, #fff);
+    border-color: color-mix(in srgb, var(--paddy) 35%, #fff);
+  }
+
+  .pagerow__check input {
+    width: 1.35rem;
+    height: 1.35rem;
+    accent-color: var(--paddy);
+    cursor: pointer;
+  }
+
+  .pagerow__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .pagerow__text strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .pagerow--done .pagerow__text strong::after {
+    content: ' · reviewed';
+    font-weight: 400;
+    color: var(--paddy);
+  }
+
+  .pagerow__go {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    padding: var(--s-2) var(--s-3);
+    border-radius: 999px;
+    font-size: var(--t-sm);
+    font-weight: 500;
+    color: var(--terra-dark);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .pagerow__go:hover {
+    background: var(--surface-sunk);
+  }
+
+  .pagerow__go :global(svg) {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  @media (max-width: 34rem) {
+    .pagerow {
+      grid-template-columns: auto 1fr;
+    }
+
+    .pagerow__go {
+      grid-column: 2;
+      justify-self: start;
+      padding-left: 0;
+    }
+  }
+
+  .tips {
+    display: grid;
+    gap: var(--s-5);
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  }
+
+  .tips h2 {
+    font-size: var(--t-xl);
+    margin-bottom: var(--s-3);
+  }
+
+  .tips ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: grid;
+    gap: var(--s-2);
+    font-size: var(--t-sm);
+  }
+
+  .tips p {
+    font-size: var(--t-sm);
+  }
+</style>

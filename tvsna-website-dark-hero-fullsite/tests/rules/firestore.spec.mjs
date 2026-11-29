@@ -173,6 +173,49 @@ describe('helpRequests — welfare data', () => {
   });
 });
 
+describe('betaFeedback — beta-site Feedback tab', () => {
+  const valid = () => ({
+    type: 'Bug',
+    comment: 'The menu covers the title on my phone.',
+    page: '/events/',
+    viewport: '390x844',
+    userAgent: 'test',
+    rating: 3,
+    status: 'new',
+    submittedAt: serverTimestamp(),
+  });
+
+  it('accepts an anonymous note', async () => {
+    await assertSucceeds(setDoc(doc(asAnon(), 'betaFeedback/f1'), valid()));
+  });
+
+  it('accepts an optional name and email', async () => {
+    await assertSucceeds(
+      setDoc(doc(asAnon(), 'betaFeedback/f2'), { ...valid(), name: 'Reviewer', email: 'r@example.com' }),
+    );
+  });
+
+  it('refuses an unknown type, an empty comment, or a bad rating', async () => {
+    await assertFails(setDoc(doc(asAnon(), 'betaFeedback/f3'), { ...valid(), type: 'Spam' }));
+    await assertFails(setDoc(doc(asAnon(), 'betaFeedback/f4'), { ...valid(), comment: '' }));
+    await assertFails(setDoc(doc(asAnon(), 'betaFeedback/f5'), { ...valid(), rating: 9 }));
+  });
+
+  it('refuses extra fields and a status other than new', async () => {
+    await assertFails(setDoc(doc(asAnon(), 'betaFeedback/f6'), { ...valid(), issueNumber: 1 }));
+    await assertFails(setDoc(doc(asAnon(), 'betaFeedback/f7'), { ...valid(), status: 'fixed' }));
+  });
+
+  it('refuses a comment over 2000 characters', async () => {
+    await assertFails(setDoc(doc(asAnon(), 'betaFeedback/f8'), { ...valid(), comment: 'x'.repeat(2001) }));
+  });
+
+  it('refuses a member reading feedback, and lets an admin read it', async () => {
+    await assertFails(getDoc(doc(asMember('bob', 'bob@example.com'), 'betaFeedback/f1')));
+    await assertSucceeds(getDoc(doc(asMember('admin1', ADMIN), 'betaFeedback/f1')));
+  });
+});
+
 describe('contactMessages', () => {
   const valid = {
     name: 'Visitor', email: 'v@example.com',
