@@ -50,15 +50,16 @@ const total = all.length;
   title="Our leadership"
   kicker={term ? `Term ${term}` : 'Leadership'}
   lead={`The ${total} volunteers who run VMSNA — every one of them alongside a full-time job and a family.`}
+  trust={['Elected each term', 'Unpaid volunteers', 'Any member may stand']}
 >
   <section class="section">
     <div class="container">
       {
         grouped.map((group) => (
           <section class="tier">
-            <div class="tier__head">
+            <div class="section-head tier__head">
               <h2>{group.label}</h2>
-              {group.blurb && <p class="tier__blurb">{group.blurb}</p>}
+              {group.blurb && <p>{group.blurb}</p>}
             </div>
             <div class="grid grid--auto">
               {group.people.map((o) => (
@@ -69,10 +70,14 @@ const total = all.length;
         ))
       }
 
-      <p class="foot">
-        Elections are held each term and any member may stand.
-        <a href="/contact/"> Get in touch</a> if you would like to help.
-      </p>
+      <div class="cta-band on-dark foot">
+        <p class="kicker">Lend a hand</p>
+        <h2>Elections are held each term and any member may stand.</h2>
+        <p>Get in touch if you would like to help.</p>
+        <div class="cta-band__actions">
+          <a class="btn btn--gold" href="/contact/">Get in touch</a>
+        </div>
+      </div>
     </div>
   </section>
 </PageLayout>
@@ -87,21 +92,11 @@ const total = all.length;
   }
 
   .tier__head h2 {
+    margin-top: 0;
     font-size: var(--t-xl);
-  }
-
-  .tier__blurb {
-    margin-top: var(--s-2);
-    font-size: var(--t-sm);
-    color: var(--text-muted);
-    max-width: 56ch;
   }
 
   .foot {
     margin-top: var(--s-8);
-    padding-top: var(--s-5);
-    border-top: 1px solid var(--line);
-    font-size: var(--t-sm);
-    color: var(--text-muted);
   }
 </style>

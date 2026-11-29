@@ -9,9 +9,12 @@ const updated = 'September 2026';
   title="Privacy"
   kicker="How we handle your information"
   lead="What VMSNA collects, who can see it, and how to have it removed."
+  trust={['Never sold or shared', 'Directory is members-only', 'Card details stay with Stripe']}
+  overlap
 >
   <section class="section">
-    <div class="container container-narrow prose">
+    <div class="container container-narrow">
+      <div class="sheet lift prose">
       <p class="updated">Last updated {updated}</p>
 
       <h2>What we collect</h2>
@@ -86,13 +89,18 @@ const updated = 'September 2026';
         in the directory. Photographs that identify children are kept behind
         member sign-in rather than published publicly.
       </p>
+      </div>
     </div>
   </section>
 </PageLayout>
 
 <style>
   .updated {
-    font-size: var(--t-sm);
+    display: inline-block;
+    padding: 3px var(--s-3);
+    border-radius: 999px;
+    background: var(--surface-sunk);
+    font-size: var(--t-xs);
     color: var(--text-muted);
     margin-bottom: var(--s-6);
   }
@@ -100,10 +108,14 @@ const updated = 'September 2026';
   .prose h2 {
     font-size: var(--t-xl);
     margin-block: var(--s-6) var(--s-3);
+    padding-top: var(--s-6);
+    border-top: 1px dashed var(--line);
   }
 
   .prose h2:first-of-type {
     margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 
   .prose p + p,

@@ -1,15 +1,29 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro';
+
+const icon = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const icons = {
+  purpose: '<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/>',
+  roots: '<path d="M12 21v-8"/><path d="M12 13c0-4 3-7 7-7 0 4-3 7-7 7Z"/><path d="M12 15c0-3.3-2.5-6-6-6 0 3.3 2.5 6 6 6Z"/>',
+  chapters: '<circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/>',
+  volunteer: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><circle cx="17" cy="9" r="2.3"/><path d="M16 14.4c2.3 0 4 1.5 4.5 4"/>',
+  accountable: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2Z"/><path d="M9 8.5h6M9 12h6"/>',
+};
 ---
 
 <PageLayout
   title="About VMSNA"
   kicker="Who we are"
   lead="A volunteer-led, non-profit community organisation for Tamil Nadu Vokkaliga families across North America — preserving our heritage and building the connections that hold a diaspora together."
+  trust={['Volunteer-run', 'Non-profit', 'Open to every Tamil Nadu Vokkaliga family']}
+  overlap
 >
   <section class="section">
-    <div class="container two">
+    <div class="container two lift">
       <div class="card">
+        <span class="icon-tile" set:html={icon(icons.purpose)} />
         <h2>Our purpose</h2>
         <p>
           To create a welcoming home for community, culture and service: a place
@@ -18,6 +32,7 @@ import PageLayout from '../layouts/PageLayout.astro';
         </p>
       </div>
       <div class="card">
+        <span class="icon-tile" set:html={icon(icons.roots)} />
         <h2>About Tamil Nadu Vokkaligas</h2>
         <p>
           Vokkaligas, also known as Gowdas, are an agrarian community with deep
@@ -31,7 +46,7 @@ import PageLayout from '../layouts/PageLayout.astro';
 
   <section class="section secular">
     <div class="container">
-      <div class="measure">
+      <div class="sheet secular__sheet">
         <p class="kicker">A note on who can join</p>
         <h2>A cultural organisation, not a religious one</h2>
         <p class="secular__p">
@@ -52,9 +67,13 @@ import PageLayout from '../layouts/PageLayout.astro';
 
   <section class="section">
     <div class="container">
-      <h2>How we work</h2>
+      <div class="section-head">
+        <p class="kicker">How we work</p>
+        <h2>Run by the chapters, for the community</h2>
+      </div>
       <div class="three">
-        <div>
+        <div class="card">
+          <span class="icon-tile" set:html={icon(icons.chapters)} />
           <h3>Chapter-led</h3>
           <p>
             Seven chapters run their own gatherings, classes and service days.
@@ -62,14 +81,16 @@ import PageLayout from '../layouts/PageLayout.astro';
             doing, not imposed on them.
           </p>
         </div>
-        <div>
+        <div class="card">
+          <span class="icon-tile" set:html={icon(icons.volunteer)} />
           <h3>Volunteer-run</h3>
           <p>
             Every office bearer and committee member is an unpaid volunteer.
             Elections are held each term and any member may stand.
           </p>
         </div>
-        <div>
+        <div class="card">
+          <span class="icon-tile" set:html={icon(icons.accountable)} />
           <h3>Accountable</h3>
           <p>
             Transparent budgeting, annual reports and open volunteer calls.
@@ -78,9 +99,20 @@ import PageLayout from '../layouts/PageLayout.astro';
           </p>
         </div>
       </div>
-      <p class="cta-line">
-        <a href="/leadership/">Meet the people who run VMSNA</a>
-      </p>
+    </div>
+  </section>
+
+  <section class="section closing">
+    <div class="container">
+      <div class="cta-band on-dark">
+        <p class="kicker">Get to know us</p>
+        <h2>Meet the people who run VMSNA</h2>
+        <p>Every office bearer is an elected, unpaid volunteer from the community.</p>
+        <div class="cta-band__actions">
+          <a class="btn btn--gold" href="/leadership/">Meet the leadership</a>
+          <a class="btn btn--ghost" href="/membership/">Become a member</a>
+        </div>
+      </div>
     </div>
   </section>
 </PageLayout>
@@ -92,36 +124,54 @@ import PageLayout from '../layouts/PageLayout.astro';
     grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
   }
 
+  .two .card,
+  .three .card {
+    display: grid;
+    align-content: start;
+    gap: var(--s-3);
+    padding: var(--s-6);
+  }
+
   .two h2 {
     font-size: var(--t-xl);
-    margin-bottom: var(--s-3);
   }
 
   .secular {
-    background: var(--surface-sunk);
+    padding-top: 0;
+  }
+
+  .secular__sheet {
+    max-width: 52rem;
   }
 
   .secular h2 {
     margin-block: var(--s-3) var(--s-4);
+    max-width: 24ch;
   }
 
-  .secular__p + .secular__p {
+  .secular p:not(.kicker) {
+    max-width: var(--measure);
+  }
+
+  .secular p:not(.kicker) + p {
     margin-top: var(--s-4);
   }
 
   .three {
     display: grid;
-    gap: var(--s-6);
+    gap: var(--s-5);
     grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-    margin-top: var(--s-5);
   }
 
   .three h3 {
     font-size: var(--t-lg);
-    margin-bottom: var(--s-2);
   }
 
-  .cta-line {
-    margin-top: var(--s-6);
+  .three p {
+    font-size: var(--t-sm);
+  }
+
+  .section + .closing {
+    padding-top: 0;
   }
 </style>

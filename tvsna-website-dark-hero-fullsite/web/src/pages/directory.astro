@@ -6,9 +6,11 @@ import PageLayout from '../layouts/PageLayout.astro';
   title="Member directory"
   kicker="Members"
   lead="Search member families by name, chapter, profession or native place."
+  trust={['Members only', 'Never public or indexed']}
+  overlap
 >
-  <section class="section">
-    <div class="container">
+  <section>
+    <div class="container lift">
       <!--
         All states are prerendered as siblings and CSS picks one, so the right
         layout is in the first paint rather than swapped in afterwards. No
@@ -16,10 +18,12 @@ import PageLayout from '../layouts/PageLayout.astro';
       -->
 
       <div data-gate="unknown">
-        <div class="gate-loading" aria-hidden="true">
-          <span class="gate-loading__bar"></span>
-          <span class="gate-loading__bar"></span>
-          <span class="gate-loading__bar"></span>
+        <div class="sheet">
+          <div class="gate-loading" aria-hidden="true">
+            <span class="gate-loading__bar"></span>
+            <span class="gate-loading__bar"></span>
+            <span class="gate-loading__bar"></span>
+          </div>
         </div>
       </div>
 
@@ -95,6 +99,7 @@ import PageLayout from '../layouts/PageLayout.astro';
       </div>
 
       <div data-gate="member">
+        <div class="sheet">
         <div class="filters">
           <div class="field">
             <label for="q-name">Name</label>
@@ -139,6 +144,7 @@ import PageLayout from '../layouts/PageLayout.astro';
           Members who chose a limited profile appear with their name and state
           only. Nothing further about them is sent to your browser.
         </p>
+        </div>
       </div>
     </div>
   </section>
@@ -335,11 +341,11 @@ import PageLayout from '../layouts/PageLayout.astro';
 <style>
   .pitch,
   .notice-card {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: var(--s-6);
-    max-width: 58ch;
+    background: #fff;
+    border-radius: 22px;
+    padding: clamp(var(--s-5), 4vw, var(--s-7));
+    box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
+    max-width: 62ch;
   }
 
   .pitch h2,
@@ -348,12 +354,33 @@ import PageLayout from '../layouts/PageLayout.astro';
     margin-bottom: var(--s-3);
   }
 
+  /* Gold-ticked list, matching the banner's trust points. */
   .pitch__list {
-    margin: var(--s-4) 0 0;
-    padding-left: var(--s-5);
+    list-style: none;
+    margin: var(--s-5) 0 0;
+    padding: 0;
     display: grid;
-    gap: var(--s-2);
+    gap: var(--s-3);
     font-size: var(--t-sm);
+  }
+
+  .pitch__list li {
+    position: relative;
+    padding-left: 2rem;
+  }
+
+  .pitch__list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.05rem;
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 50%;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 10.5 3.2 3.2L15 7' fill='none' stroke='%2393411f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+        center / 0.85rem no-repeat,
+      #f6e9dc;
   }
 
   .pitch__cta,
@@ -361,7 +388,7 @@ import PageLayout from '../layouts/PageLayout.astro';
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-3);
-    margin-top: var(--s-5);
+    margin-top: var(--s-6);
   }
 
   .notice-card p + p {
@@ -379,12 +406,34 @@ import PageLayout from '../layouts/PageLayout.astro';
     margin-bottom: 0;
   }
 
+  /* Search boxes as on the Support form. */
+  .filters .field input {
+    padding: var(--s-3);
+    background: var(--cream);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+
+  .filters .field input:hover {
+    border-color: var(--line-strong);
+  }
+
+  .filters .field input:focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
+  }
+
   .toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s-4);
     margin-bottom: var(--s-4);
+    padding-bottom: var(--s-4);
+    border-bottom: 1px dashed var(--line);
   }
 
   .count {
@@ -396,7 +445,7 @@ import PageLayout from '../layouts/PageLayout.astro';
     overflow-x: auto;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    background: var(--surface-raised);
+    background: #fff;
   }
 
   .dir {
@@ -406,8 +455,9 @@ import PageLayout from '../layouts/PageLayout.astro';
     min-width: 46rem;
   }
 
-  .dir th,
-  .dir td {
+  /* Rows are built by the script, so these reach them with :global. */
+  .dir :global(th),
+  .dir :global(td) {
     text-align: left;
     padding: var(--s-3) var(--s-4);
     border-bottom: 1px solid var(--line);
@@ -426,12 +476,16 @@ import PageLayout from '../layouts/PageLayout.astro';
     top: 0;
   }
 
-  .dir tbody tr:last-child th,
-  .dir tbody tr:last-child td {
+  .dir :global(tbody tr:last-child th),
+  .dir :global(tbody tr:last-child td) {
     border-bottom: 0;
   }
 
-  .dir tbody th {
+  .dir :global(tbody tr:hover) {
+    background: #fdf9f2;
+  }
+
+  .dir :global(tbody th) {
     font-family: var(--font-sans);
     font-size: var(--t-sm);
     font-weight: 500;

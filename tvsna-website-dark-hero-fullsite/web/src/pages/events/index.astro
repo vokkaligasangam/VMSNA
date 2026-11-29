@@ -37,9 +37,11 @@ const { upcoming, past } = partition(staticEvents);
   title="Events"
   kicker="Gatherings"
   lead="Chapter evenings, youth meets, service days and our national gatherings."
+  overlap
 >
-  <section class="section">
-    <div class="container" data-events-feed>
+  <section class="section feed-wrap">
+    <div class="container">
+      <div class="sheet lift feed" data-events-feed>
       <h2>Upcoming</h2>
       {
         upcoming.length > 0 ? (
@@ -103,6 +105,17 @@ const { upcoming, past } = partition(staticEvents);
           </section>
         )
       }
+      </div>
+
+      <div class="cta-band on-dark closing">
+        <p class="kicker">Never miss a gathering</p>
+        <h2>Members hear about events first</h2>
+        <p>Chapters announce gatherings to members before anywhere else. Join VMSNA, or ask your chapter lead what is coming up.</p>
+        <div class="cta-band__actions">
+          <a class="btn btn--gold" href="/join/">Join VMSNA</a>
+          <a class="btn btn--ghost" href="/contact/">Ask your chapter lead</a>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -202,6 +215,14 @@ const { upcoming, past } = partition(staticEvents);
 </script>
 
 <style>
+  .feed :global(h2) {
+    font-size: var(--t-2xl);
+  }
+
+  .closing {
+    margin-top: var(--s-8);
+  }
+
   .list {
     list-style: none;
     padding: 0;
@@ -246,6 +267,15 @@ const { upcoming, past } = partition(staticEvents);
   .row__when {
     display: grid;
     gap: 2px;
+  }
+
+  .row__when {
+    padding-left: var(--s-3);
+    border-left: 3px solid var(--gold);
+  }
+
+  .row--past .row__when {
+    border-left-color: var(--line-strong);
   }
 
   .row__date {
@@ -296,7 +326,8 @@ const { upcoming, past } = partition(staticEvents);
   }
 
   .empty {
-    border: 1px dashed var(--line-strong);
+    background: var(--surface-sunk);
+    border: 1.5px dashed var(--line-strong);
     border-radius: var(--radius-lg);
     padding: var(--s-6);
     max-width: 54ch;

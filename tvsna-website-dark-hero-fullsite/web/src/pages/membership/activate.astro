@@ -8,12 +8,16 @@ import { tiers } from '../../config/membership';
   kicker="Nearly there"
   lead="Your application has been approved. Choose a membership to open the directory and the rest of the member benefits."
   noindex={true}
+  trust={['Secure payment by Stripe', 'Emailed receipt']}
+  overlap
 >
-  <section class="section">
-    <div class="container">
+  <section>
+    <div class="container lift">
       <div data-gate="unknown">
-        <div class="gate-loading" aria-hidden="true">
-          <span class="gate-loading__bar"></span><span class="gate-loading__bar"></span>
+        <div class="sheet">
+          <div class="gate-loading" aria-hidden="true">
+            <span class="gate-loading__bar"></span><span class="gate-loading__bar"></span>
+          </div>
         </div>
       </div>
 
@@ -53,7 +57,7 @@ import { tiers } from '../../config/membership';
           </p>
         </div>
 
-        <div id="chooser">
+        <div id="chooser" class="sheet">
           <p class="status" data-pay-status hidden></p>
 
           <div class="region">
@@ -90,6 +94,7 @@ import { tiers } from '../../config/membership';
           </ul>
 
           <p class="secure">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
             Payment is handled by Stripe. Card details are entered on Stripe's
             own pages and never reach vmsna.org.
           </p>
@@ -193,11 +198,11 @@ import { tiers } from '../../config/membership';
 
 <style>
   .note {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: var(--s-6);
-    max-width: 54ch;
+    background: #fff;
+    border-radius: 22px;
+    padding: clamp(var(--s-5), 4vw, var(--s-7));
+    box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
+    max-width: 60ch;
   }
 
   .note h2 {
@@ -209,7 +214,7 @@ import { tiers } from '../../config/membership';
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-3);
-    margin-top: var(--s-4);
+    margin-top: var(--s-5);
   }
 
   .region {
@@ -217,21 +222,30 @@ import { tiers } from '../../config/membership';
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s-3);
-    margin-bottom: var(--s-5);
+    margin-bottom: var(--s-6);
+    padding-bottom: var(--s-5);
+    border-bottom: 1px dashed var(--line);
   }
 
   .region label {
     font-size: var(--t-sm);
     font-weight: 500;
+    color: var(--text);
   }
 
   .region select {
     padding: var(--s-2) var(--s-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
     background: var(--cream);
     color: var(--text);
     font-size: var(--t-sm);
+  }
+
+  .region select:focus {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
   }
 
   .region__note {
@@ -248,22 +262,30 @@ import { tiers } from '../../config/membership';
     display: grid;
     gap: var(--s-4);
     grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-    align-items: start;
+    align-items: stretch;
   }
 
   .tier {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
+    position: relative;
+    background: #fff;
+    border: 1.5px solid var(--line);
     border-radius: var(--radius-lg);
     padding: var(--s-5);
     display: flex;
     flex-direction: column;
     gap: var(--s-3);
     height: 100%;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s;
+  }
+
+  .tier:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -18px rgb(31 23 16 / 50%);
   }
 
   .tier--popular {
     border: 2px solid var(--terra);
+    background: #fdf6ef;
   }
 
   .tier--chosen {
@@ -277,6 +299,11 @@ import { tiers } from '../../config/membership';
 
   .tier--unavailable {
     opacity: 0.55;
+  }
+
+  .tier--unavailable:hover {
+    transform: none;
+    box-shadow: none;
   }
 
   .tier__flag {
@@ -317,9 +344,32 @@ import { tiers } from '../../config/membership';
     flex: 1;
   }
 
+  .tier .btn {
+    justify-content: center;
+  }
+
   .secure {
-    margin-top: var(--s-5);
-    font-size: var(--t-sm);
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    margin-top: var(--s-6);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
+    font-size: var(--t-xs);
     color: var(--text-muted);
+  }
+
+  .secure svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tier,
+    .tier:hover {
+      transition: none;
+      transform: none;
+    }
   }
 </style>

@@ -6,6 +6,9 @@ const chapters = (await getCollection('chapters')).sort(
   (a, b) => a.data.order - b.data.order,
 );
 
+const pin =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/></svg>';
+
 const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multiple countries' };
 ---
 
@@ -13,14 +16,17 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
   title="Chapters"
   kicker="Where we are"
   lead="Seven regions across North America and our home region in India. Chapters run their own gatherings, classes and service days."
+  trust={['Locally run', 'Gatherings, classes and service days', 'Every family welcome']}
+  overlap
 >
   <section class="section">
     <div class="container">
-      <ul class="chapters">
+      <ul class="chapters lift">
         {
           chapters.map((c) => (
             <li class="chapter">
               <div class="chapter__head">
+                <span class="icon-tile" set:html={pin} />
                 <h2>{c.data.name}</h2>
                 <span class="chapter__country">{flag[c.data.country]}</span>
               </div>
@@ -38,10 +44,14 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
         }
       </ul>
 
-      <p class="note">
-        Not sure which chapter you belong to? <a href="/contact/">Get in touch</a>
-        and we will point you to the people nearest you.
-      </p>
+      <div class="cta-band on-dark note">
+        <p class="kicker">Find your people</p>
+        <h2>Not sure which chapter you belong to?</h2>
+        <p>Get in touch and we will point you to the people nearest you.</p>
+        <div class="cta-band__actions">
+          <a class="btn btn--gold" href="/contact/">Get in touch</a>
+        </div>
+      </div>
     </div>
   </section>
 </PageLayout>
@@ -50,25 +60,26 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
   .chapters {
     list-style: none;
     padding: 0;
-    margin: 0;
+    margin-inline: 0;
+    margin-bottom: 0;
     display: grid;
     gap: var(--s-4);
     grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
   }
 
   .chapter {
-    background: var(--surface-raised);
+    background: #fff;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     padding: var(--s-5);
+    box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
   }
 
   .chapter__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--s-2);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: var(--s-3);
   }
 
   .chapter h2 {
@@ -76,6 +87,7 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
   }
 
   .chapter__country {
+    grid-column: 2;
     font-size: var(--t-xs);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -99,8 +111,8 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
   .regions li {
     font-size: var(--t-xs);
     background: var(--surface-sunk);
-    border-radius: var(--radius-sm);
-    padding: 3px var(--s-2);
+    border-radius: 999px;
+    padding: 3px var(--s-3);
     color: var(--text-body);
   }
 
@@ -110,6 +122,6 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
   }
 
   .note {
-    margin-top: var(--s-6);
+    margin-top: var(--s-7);
   }
 </style>

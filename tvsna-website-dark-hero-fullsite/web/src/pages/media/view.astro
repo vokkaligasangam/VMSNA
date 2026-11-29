@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHero from '../../components/layout/PageHero.astro';
 
 // Markdown events that name a recap album, so the album page can link back.
 // Firestore events are looked up in the browser.
@@ -25,40 +26,49 @@ const linkedEvents = (await getCollection('events'))
 ---
 
 <BaseLayout title="Album" description="A photo album from Vokkaliga Mahajana Sangam North America.">
-  <article class="section">
-    <div class="container" data-album>
-      <p class="back"><a href="/media/">&larr; All albums</a></p>
-
-      <div data-state="loading"><p class="muted">Loading album…</p></div>
-
-      <div data-state="missing" hidden>
-        <h1>Album not found</h1>
-        <p class="lead">This album may have been removed, or the link is incomplete. <a href="/media/">See all albums</a>.</p>
-      </div>
-
-      <div data-state="ok" hidden>
-        <p class="notice" data-notice hidden>
-          Draft preview. Only administrators can see this album until it is published.
-        </p>
-        <header class="head">
-          <p class="kicker" data-kicker></p>
-          <h1 data-title></h1>
-          <p class="lead measure" data-summary></p>
-          <p class="where" data-where></p>
-          <p class="from" data-from hidden>
+  <div data-album>
+    <!-- The banner's kicker and title are filled in by the script below. -->
+    <PageHero kicker="Album" title="Loading album…" overlap>
+      <Fragment slot="actions">
+        <div class="hmeta" data-state="ok" hidden>
+          <p class="hmeta__summary" data-summary></p>
+          <p class="hmeta__where" data-where></p>
+          <p class="hmeta__from" data-from hidden>
             From the event <a data-from-link href="/events/"></a><span data-from-date></span>
           </p>
-        </header>
+        </div>
+      </Fragment>
+    </PageHero>
 
-        <ul class="photos" data-photos></ul>
-        <p class="none" data-none hidden>Photographs for this album are still being collected.</p>
+    <div class="page-body">
+      <article class="section body">
+        <div class="container">
+          <div class="sheet lift">
+            <p class="back"><a href="/media/">&larr; All albums</a></p>
 
-        <p class="ask">
-          Have photographs from this event? <a data-ask href="/contact/">Send them to us</a>.
-        </p>
-      </div>
+            <div data-state="loading"><p class="muted">Loading album…</p></div>
+
+            <div data-state="missing" hidden>
+              <p class="lead">This album may have been removed, or the link is incomplete. <a href="/media/">See all albums</a>.</p>
+            </div>
+
+            <div data-state="ok" hidden>
+              <p class="notice" data-notice hidden>
+                Draft preview. Only administrators can see this album until it is published.
+              </p>
+
+              <ul class="photos" data-photos></ul>
+              <p class="none" data-none hidden>Photographs for this album are still being collected.</p>
+
+              <p class="ask">
+                Have photographs from this event? <a data-ask href="/contact/">Send them to us</a>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </article>
     </div>
-  </article>
+  </div>
 
   <dialog class="viewer" data-viewer aria-label="Photo viewer">
     <figure>
@@ -89,7 +99,15 @@ const linkedEvents = (await getCollection('events'))
   const q = <T extends HTMLElement = HTMLElement>(sel: string, scope: ParentNode = document) =>
     scope.querySelector<T>(sel)!;
 
+  // The banner is the shared PageHero, which has no data hooks of its own.
+  const heroTitle = q('.phero h1', root);
+  const heroKicker = q('.phero .kicker', root);
+
   function show(state: 'loading' | 'missing' | 'ok') {
+    if (state === 'missing') {
+      heroTitle.textContent = 'Album not found';
+      heroKicker.textContent = 'Media';
+    }
     root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => (el.hidden = el.dataset.state !== state));
   }
 
@@ -128,8 +146,8 @@ const linkedEvents = (await getCollection('events'))
     list = photos;
 
     document.title = `${album.title} — VMSNA`;
-    q('[data-title]', root).textContent = album.title;
-    q('[data-kicker]', root).textContent = `${album.chapter} · ${formatDay(dateFromInput(album.date))}`;
+    heroTitle.textContent = album.title;
+    heroKicker.textContent = `${album.chapter} · ${formatDay(dateFromInput(album.date))}`;
     q('[data-summary]', root).textContent = album.summary;
     q('[data-where]', root).textContent = album.location;
     q('[data-notice]', root).hidden = album.status !== 'draft';
@@ -214,27 +232,35 @@ const linkedEvents = (await getCollection('events'))
     margin-bottom: var(--s-5);
   }
 
-  .head h1 { margin-block: var(--s-3) var(--s-4); }
 
-  .from {
-    margin-top: var(--s-2);
-    font-size: var(--t-sm);
+  .hmeta {
+    display: grid;
+    gap: var(--s-2);
+    max-width: 54ch;
   }
 
-  .from[hidden] {
+  .hmeta[hidden],
+  .hmeta__from[hidden] {
     display: none;
   }
 
-  .where {
-    margin-top: var(--s-3);
+  .hmeta__summary {
+    margin-top: calc(-1 * var(--s-2));
+    font-size: var(--t-lg);
+    line-height: var(--leading-snug);
+    color: #ede2ce;
+  }
+
+  .hmeta__where,
+  .hmeta__from {
     font-size: var(--t-sm);
-    color: var(--text-muted);
+    color: var(--text-on-dark-muted);
   }
 
   .photos {
     list-style: none;
     padding: 0;
-    margin: var(--s-6) 0 0;
+    margin: 0;
     display: grid;
     gap: var(--s-4);
     grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));

@@ -2,6 +2,7 @@
 import { getCollection, render } from 'astro:content';
 import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHero from '../../components/layout/PageHero.astro';
 
 export async function getStaticPaths() {
   const albums = (await getCollection('albums')).filter((a) => !a.data.draft);
@@ -17,49 +18,48 @@ const fmt = (date: Date) =>
 ---
 
 <BaseLayout title={d.title} description={d.summary}>
-  <article class="section">
-    <div class="container">
-      <p class="back"><a href="/media/">&larr; All albums</a></p>
+  <PageHero kicker={`${d.chapter} · ${fmt(d.date)}`} title={d.title} lead={d.summary} trust={[d.location]} overlap />
 
-      <header class="head">
-        <p class="kicker">{d.chapter} &middot; {fmt(d.date)}</p>
-        <h1>{d.title}</h1>
-        <p class="lead measure">{d.summary}</p>
-        <p class="where">{d.location}</p>
-      </header>
+  <div class="page-body">
+    <article class="section body">
+      <div class="container">
+        <div class="sheet lift">
+          <p class="back"><a href="/media/">&larr; All albums</a></p>
 
-      <div class="prose measure">
-        <Content />
+          <div class="prose measure">
+            <Content />
+          </div>
+
+          {
+            d.photos.length > 0 ? (
+              <ul class="photos">
+                {d.photos.map((p) => (
+                  <li>
+                    <Image
+                      src={p.src}
+                      alt={p.caption ?? ''}
+                      widths={[400, 800, 1200]}
+                      sizes="(min-width: 60rem) 30vw, (min-width: 40rem) 45vw, 90vw"
+                      loading="lazy"
+                    />
+                    {p.caption && <p class="cap">{p.caption}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p class="none">Photographs for this album are still being collected.</p>
+            )
+          }
+
+          <p class="ask">
+            Have photographs from this event?
+            <a href={`/contact/?subject=${encodeURIComponent('Photographs: ' + d.title)}`}>
+              Send them to us</a>.
+          </p>
+        </div>
       </div>
-
-      {
-        d.photos.length > 0 ? (
-          <ul class="photos">
-            {d.photos.map((p) => (
-              <li>
-                <Image
-                  src={p.src}
-                  alt={p.caption ?? ''}
-                  widths={[400, 800, 1200]}
-                  sizes="(min-width: 60rem) 30vw, (min-width: 40rem) 45vw, 90vw"
-                  loading="lazy"
-                />
-                {p.caption && <p class="cap">{p.caption}</p>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p class="none">Photographs for this album are still being collected.</p>
-        )
-      }
-
-      <p class="ask">
-        Have photographs from this event?
-        <a href={`/contact/?subject=${encodeURIComponent('Photographs: ' + d.title)}`}>
-          Send them to us</a>.
-      </p>
-    </div>
-  </article>
+    </article>
+  </div>
 </BaseLayout>
 
 <style>
@@ -68,18 +68,8 @@ const fmt = (date: Date) =>
     margin-bottom: var(--s-5);
   }
 
-  .head h1 {
-    margin-block: var(--s-3) var(--s-4);
-  }
-
-  .where {
-    margin-top: var(--s-3);
-    font-size: var(--t-sm);
-    color: var(--text-muted);
-  }
-
-  .prose {
-    margin-top: var(--s-5);
+  .prose > :global(:first-child) {
+    margin-top: 0;
   }
 
   .prose :global(p + p) {

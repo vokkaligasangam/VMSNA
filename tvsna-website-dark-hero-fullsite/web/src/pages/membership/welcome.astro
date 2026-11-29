@@ -1,5 +1,29 @@
 ---
 import PageLayout from '../../layouts/PageLayout.astro';
+
+const svg = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const next = [
+  {
+    href: '/directory/',
+    title: 'Search the member directory',
+    body: 'By profession, chapter or native place.',
+    icon: svg('<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>'),
+  },
+  {
+    href: '/account/',
+    title: 'Check your profile',
+    body: 'And choose how much of it other members can see.',
+    icon: svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>'),
+  },
+  {
+    href: '/events/',
+    title: 'See what is coming up',
+    body: 'Gatherings across the chapters.',
+    icon: svg('<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  },
+];
 ---
 
 <PageLayout
@@ -7,19 +31,31 @@ import PageLayout from '../../layouts/PageLayout.astro';
   kicker="Your membership is active"
   lead="Thank you — your membership is set up and the directory is open to you."
   noindex={true}
+  overlap
 >
-  <section class="section">
-    <div class="container container-narrow">
-      <p class="status" data-welcome-status data-tone="info">
-        Confirming your payment with Stripe…
-      </p>
+  <section>
+    <div class="container">
+      <div class="sheet lift narrow">
+        <p class="status" data-welcome-status data-tone="info">
+          Confirming your payment with Stripe…
+        </p>
 
-      <div class="next">
-        <h2>What you can do now</h2>
-        <ul>
-          <li><a href="/directory/">Search the member directory</a> — by profession, chapter or native place.</li>
-          <li><a href="/account/">Check your profile</a> and choose how much of it other members can see.</li>
-          <li><a href="/events/">See what is coming up</a> across the chapters.</li>
+        <h2 class="next__h">What you can do now</h2>
+        <ul class="next">
+          {
+            next.map((n) => (
+              <li>
+                <a class="next__card" href={n.href}>
+                  <span class="icon-tile" set:html={n.icon} />
+                  <span>
+                    <strong>{n.title}</strong>
+                    <span>{n.body}</span>
+                  </span>
+                  <span class="next__go" aria-hidden="true">→</span>
+                </a>
+              </li>
+            ))
+          }
         </ul>
         <p class="next__note">
           A receipt is on its way by email. You can change or cancel your
@@ -86,10 +122,77 @@ import PageLayout from '../../layouts/PageLayout.astro';
 </script>
 
 <style>
-  .next {
-    margin-top: var(--s-6);
+  .narrow {
+    max-width: 48rem;
   }
-  .next h2 { font-size: var(--t-xl); margin-bottom: var(--s-4); }
-  .next ul { padding-left: var(--s-5); display: grid; gap: var(--s-3); }
-  .next__note { margin-top: var(--s-5); font-size: var(--t-sm); color: var(--text-muted); }
+
+  .status {
+    margin-bottom: var(--s-6);
+  }
+
+  .next__h {
+    font-size: var(--t-xl);
+    margin-bottom: var(--s-4);
+  }
+
+  .next {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-3);
+  }
+
+  .next__card {
+    display: flex;
+    align-items: center;
+    gap: var(--s-4);
+    padding: var(--s-4);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    color: var(--text-muted);
+    font-size: var(--t-sm);
+    text-decoration: none;
+    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+  }
+
+  .next__card:hover {
+    border-color: var(--terra);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -18px rgb(31 23 16 / 50%);
+  }
+
+  .next__card > span:nth-child(2) {
+    display: grid;
+    gap: 2px;
+  }
+
+  .next__card strong {
+    color: var(--text);
+    font-weight: 600;
+    font-size: var(--t-base);
+  }
+
+  .next__go {
+    margin-left: auto;
+    color: var(--terra);
+    font-size: var(--t-lg);
+  }
+
+  .next__note {
+    margin-top: var(--s-5);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .next__card,
+    .next__card:hover {
+      transition: none;
+      transform: none;
+    }
+  }
 </style>

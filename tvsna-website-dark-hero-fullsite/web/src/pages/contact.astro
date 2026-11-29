@@ -1,25 +1,39 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro';
 import { site } from '../config/site';
+
+const icon = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const icons = {
+  mail: '<path d="M4 6.5h16v11H4z"/><path d="m4.5 7 7.5 6 7.5-6"/>',
+  people: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M15.5 6a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.7 2 3 4.4"/>',
+  map: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>',
+  heart: '<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/>',
+};
 ---
 
 <PageLayout
   title="Contact us"
   kicker="Get in touch"
   lead="Questions about membership, an event, or how to reach your chapter — send us a note and we will come back to you."
+  trust={['Usually a reply within 24 to 48 hours', 'No account needed']}
+  overlap
 >
-  <section class="section">
+  <section class="contact-page">
     <div class="container contact">
-      <div class="card">
-        <h2>Send a message</h2>
+      <div class="sheet lift">
+        <h2 class="sheet__h">Send a message</h2>
         <form data-contact-form novalidate>
-          <div class="field">
-            <label for="c-name">Your name</label>
-            <input id="c-name" name="name" type="text" required autocomplete="name" />
-          </div>
-          <div class="field">
-            <label for="c-email">Email</label>
-            <input id="c-email" name="email" type="email" required autocomplete="email" />
+          <div class="contact__row">
+            <div class="field">
+              <label for="c-name">Your name</label>
+              <input id="c-name" name="name" type="text" required autocomplete="name" />
+            </div>
+            <div class="field">
+              <label for="c-email">Email</label>
+              <input id="c-email" name="email" type="email" required autocomplete="email" />
+            </div>
           </div>
           <div class="field">
             <label for="c-subject">Subject</label>
@@ -29,37 +43,48 @@ import { site } from '../config/site';
             <label for="c-message">Message</label>
             <textarea id="c-message" name="message" rows="6" required></textarea>
           </div>
-          <p class="status" data-form-status hidden></p>
-          <button class="btn btn--primary" type="submit">Send message</button>
+          <div class="sheet__foot">
+            <p class="status" data-form-status hidden></p>
+            <button class="btn btn--primary sheet__submit" type="submit">Send message</button>
+            <p class="note">We usually reply within 24 to 48 hours.</p>
+          </div>
         </form>
-        <p class="note">We usually reply within 24 to 48 hours.</p>
       </div>
 
-      <aside class="side">
-        <section>
-          <h2>Direct</h2>
-          <p><a href={`mailto:${site.email}`}>{site.email}</a></p>
-          <p class="side__muted">
-            For assistance requests, please use the
-            <a href="/support/">support form</a> instead — it reaches the right
-            committee directly and stays confidential.
-          </p>
-        </section>
+      <aside class="rail" aria-label="Other ways to reach us">
+        <a class="callout" href="/support/">
+          <span class="icon-tile" set:html={icon(icons.heart)} />
+          <span>
+            <strong>Asking for help?</strong>
+            <span>Assistance requests go through the support form — it reaches the right committee directly and stays confidential.</span>
+          </span>
+          <span class="callout__go" aria-hidden="true">→</span>
+        </a>
 
-        <section>
-          <h2>Community</h2>
-          <ul class="links">
-            <li><a href={site.social.facebook} rel="noopener">Facebook group</a></li>
-            <li><a href={site.social.whatsapp} rel="noopener">WhatsApp community</a></li>
-          </ul>
-        </section>
-
-        <section>
-          <h2>Chapters</h2>
-          <p class="side__muted">
-            Each chapter has its own contact. <a href="/chapters/">Find yours</a>.
-          </p>
-        </section>
+        <ul class="ways">
+          <li class="way">
+            <span class="icon-tile" set:html={icon(icons.mail)} />
+            <span>
+              <strong>Email us directly</strong>
+              <a href={`mailto:${site.email}`}>{site.email}</a>
+            </span>
+          </li>
+          <li class="way">
+            <span class="icon-tile" set:html={icon(icons.people)} />
+            <span>
+              <strong>Join the conversation</strong>
+              <a href={site.social.facebook} rel="noopener">Facebook group</a>
+              <a href={site.social.whatsapp} rel="noopener">WhatsApp community</a>
+            </span>
+          </li>
+          <li class="way">
+            <span class="icon-tile" set:html={icon(icons.map)} />
+            <span>
+              <strong>Your local chapter</strong>
+              <span>Each chapter has its own contact. <a href="/chapters/">Find yours</a>.</span>
+            </span>
+          </li>
+        </ul>
       </aside>
     </div>
   </section>
@@ -77,94 +102,167 @@ import { site } from '../config/site';
     align-items: start;
   }
 
-  @media (min-width: 52rem) {
+  @media (min-width: 60rem) {
     .contact {
-      grid-template-columns: 1.5fr 1fr;
+      grid-template-columns: minmax(0, 1fr) 20rem;
       gap: var(--s-7);
     }
   }
 
-  .card h2 {
+  .sheet__h {
     font-size: var(--t-xl);
     margin-bottom: var(--s-5);
   }
 
-  .field {
+  .contact__row {
     display: grid;
-    gap: var(--s-2);
-    margin-bottom: var(--s-4);
+    gap: 0 var(--s-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   }
 
-  label {
-    font-size: var(--t-sm);
-    font-weight: 500;
-  }
-
-  input,
-  textarea {
-    width: 100%;
+  /* Form controls as on the Support page. */
+  .contact .field :is(input, textarea) {
     padding: var(--s-3);
     background: var(--cream);
-    color: var(--text);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
-    font-size: var(--t-sm);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
   }
 
-  input:hover,
-  textarea:hover {
-    border-color: var(--text-muted);
+  .contact .field :is(input, textarea):hover {
+    border-color: var(--line-strong);
   }
 
-  textarea {
-    resize: vertical;
+  .contact .field :is(input, textarea):focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
   }
 
-  .status {
-    margin-bottom: var(--s-4);
-    padding: var(--s-3);
-    border-radius: var(--radius-sm);
-    font-size: var(--t-sm);
+  .contact .field textarea {
+    min-height: 9rem;
   }
 
-  .status[data-tone='success'] {
-    background: #e7efe6;
-    color: #24452c;
+  .sheet__foot {
+    margin-top: var(--s-5);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: var(--s-3);
   }
 
-  .status[data-tone='error'] {
-    background: #f6e3dc;
-    color: #7a2c12;
+  .sheet__foot .status {
+    margin-bottom: 0;
+  }
+
+  .sheet__submit {
+    justify-self: start;
+    min-height: 3.25rem;
+    padding-inline: var(--s-6);
+    font-weight: 600;
+  }
+
+  @media (max-width: 34rem) {
+    .sheet__submit {
+      justify-self: stretch;
+      justify-content: center;
+    }
   }
 
   .note {
-    margin-top: var(--s-4);
-    font-size: var(--t-sm);
+    font-size: var(--t-xs);
     color: var(--text-muted);
   }
 
-  .side {
+  /* ------------------------------------------------------------ rail */
+  .rail {
     display: grid;
-    gap: var(--s-6);
+    gap: var(--s-5);
   }
 
-  .side h2 {
+  @media (min-width: 60rem) {
+    .rail {
+      padding-top: var(--s-6);
+    }
+  }
+
+  .callout {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-3);
+    padding: var(--s-4);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--terra);
+    border-radius: var(--radius-lg);
+    background: #fff;
+    color: var(--text-muted);
+    font-size: var(--t-sm);
+    text-decoration: none;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+
+  .callout:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -18px rgb(31 23 16 / 50%);
+  }
+
+  .callout > span:nth-child(2) {
+    display: grid;
+    gap: 2px;
+  }
+
+  .callout strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .callout .icon-tile {
+    background: #f6e3dc;
+    color: var(--terra-dark);
+  }
+
+  .callout__go {
+    margin-left: auto;
+    color: var(--terra);
     font-size: var(--t-lg);
-    margin-bottom: var(--s-2);
   }
 
-  .side__muted {
-    margin-top: var(--s-2);
+  .ways {
+    list-style: none;
+    margin: 0;
+    padding: var(--s-5);
+    display: grid;
+    gap: var(--s-5);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  .way {
+    display: flex;
+    gap: var(--s-3);
     font-size: var(--t-sm);
     color: var(--text-muted);
   }
 
-  .links {
-    list-style: none;
-    padding: 0;
-    margin: 0;
+  .way > span:last-child {
     display: grid;
-    gap: var(--s-2);
-    font-size: var(--t-sm);
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .way strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .callout,
+    .callout:hover {
+      transition: none;
+      transform: none;
+    }
   }
 </style>

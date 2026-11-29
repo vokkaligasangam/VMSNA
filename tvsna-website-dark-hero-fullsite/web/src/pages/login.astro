@@ -7,10 +7,12 @@ import PageLayout from '../layouts/PageLayout.astro';
   kicker="Members"
   lead="Sign in to reach the member directory and your profile."
   noindex={true}
+  overlap
 >
-  <section class="section">
+  <section>
     <div class="container login">
-      <div class="card">
+      <div class="sheet lift">
+        <h2 class="sheet__h">Welcome back</h2>
         <form id="login-form" novalidate>
           <p class="status" data-form-status hidden></p>
 
@@ -30,7 +32,7 @@ import PageLayout from '../layouts/PageLayout.astro';
             />
           </div>
 
-          <button class="btn btn--primary" type="submit">Sign in</button>
+          <button class="btn btn--primary sheet__submit" type="submit">Sign in</button>
 
           <p class="alts">
             <button class="linkish" type="button" id="forgot">Forgot your password?</button>
@@ -40,17 +42,22 @@ import PageLayout from '../layouts/PageLayout.astro';
         </form>
       </div>
 
-      <aside class="aside">
-        <h2>Not a member yet?</h2>
-        <p>
-          Membership is open to Tamil Nadu Vokkaliga families across the United
-          States and Canada, and to members in India who want to stay connected.
-        </p>
-        <p><a class="btn btn--ghost" href="/join/">Apply for membership</a></p>
-        <p class="aside__note">
-          Applications are reviewed by the committee. You will get an email once
-          yours has been looked at.
-        </p>
+      <aside class="rail">
+        <div class="aside">
+          <span class="icon-tile" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
+          </span>
+          <h2>Not a member yet?</h2>
+          <p>
+            Membership is open to Tamil Nadu Vokkaliga families across the United
+            States and Canada, and to members in India who want to stay connected.
+          </p>
+          <p><a class="btn btn--ghost" href="/join/">Apply for membership</a></p>
+          <p class="aside__note">
+            Applications are reviewed by the committee. You will get an email once
+            yours has been looked at.
+          </p>
+        </div>
       </aside>
     </div>
   </section>
@@ -180,13 +187,57 @@ import PageLayout from '../layouts/PageLayout.astro';
 
   @media (min-width: 52rem) {
     .login {
-      grid-template-columns: 1.3fr 1fr;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
       gap: var(--s-7);
+    }
+
+    .rail {
+      padding-top: var(--s-6);
+    }
+  }
+
+  .sheet__h {
+    font-size: var(--t-xl);
+    margin-bottom: var(--s-5);
+  }
+
+  /* Form controls as on the Support page. */
+  .login .field input {
+    padding: var(--s-3);
+    background: var(--cream);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+
+  .login .field input:hover {
+    border-color: var(--line-strong);
+  }
+
+  .login .field input:focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
+  }
+
+  .sheet__submit {
+    min-height: 3.25rem;
+    padding-inline: var(--s-6);
+    font-weight: 600;
+  }
+
+  @media (max-width: 34rem) {
+    .sheet__submit {
+      width: 100%;
+      justify-content: center;
     }
   }
 
   .alts {
     margin-top: var(--s-5);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-2) var(--s-3);
@@ -210,17 +261,30 @@ import PageLayout from '../layouts/PageLayout.astro';
     color: var(--terra);
   }
 
+  .aside {
+    padding: var(--s-5);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
+  }
+
   .aside h2 {
+    margin-top: var(--s-4);
     font-size: var(--t-lg);
     margin-bottom: var(--s-3);
+  }
+
+  .aside p {
+    font-size: var(--t-sm);
+    color: var(--text-body);
   }
 
   .aside p + p {
     margin-top: var(--s-4);
   }
 
-  .aside__note {
-    font-size: var(--t-sm);
+  .aside .aside__note {
     color: var(--text-muted);
   }
 </style>

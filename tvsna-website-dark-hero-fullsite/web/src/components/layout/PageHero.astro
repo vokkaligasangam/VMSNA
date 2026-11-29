@@ -1,0 +1,158 @@
+---
+/*
+  The dark page banner shared by every inner page.
+
+  It is the same banner the Donate, Support and Membership pages use: soil
+  background, a gold glow top right, a green (or terra) glow bottom left, and
+  a faint kolam dot grid fading in from the left.
+
+  Props
+    kicker   small uppercase line above the title
+    title    the page <h1>
+    lead     one or two sentences under the title
+    trust    short reassurance points shown as gold-ticked items
+    overlap  leave room at the bottom so the first block of content can be
+             pulled up over the banner (give that block the `lift` class)
+    glow     colour of the lower-left glow: 'paddy' (default) or 'terra'
+
+  Slots
+    actions  extra content under the lead (usually buttons)
+    aside    a right-hand column on wide screens (a card, an illustration)
+*/
+interface Props {
+  kicker?: string;
+  title: string;
+  lead?: string;
+  trust?: string[];
+  overlap?: boolean;
+  glow?: 'paddy' | 'terra';
+}
+
+const { kicker, title, lead, trust = [], overlap = false, glow = 'paddy' } = Astro.props;
+const hasAside = Astro.slots.has('aside');
+
+const check =
+  '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+---
+
+<section class:list={['phero', 'on-dark', `phero--${glow}`, { 'phero--overlap': overlap }]}>
+  <div class:list={['container', 'phero__inner', { 'phero__inner--aside': hasAside }]}>
+    <div class="phero__copy">
+      {kicker && <p class="kicker">{kicker}</p>}
+      <h1>{title}</h1>
+      {lead && <p class="phero__lead">{lead}</p>}
+      {
+        trust.length > 0 && (
+          <ul class="phero__trust">
+            {trust.map((t) => (
+              <li>
+                <Fragment set:html={check} />
+                {t}
+              </li>
+            ))}
+          </ul>
+        )
+      }
+      {Astro.slots.has('actions') && <div class="phero__actions"><slot name="actions" /></div>}
+    </div>
+    {hasAside && <div class="phero__aside"><slot name="aside" /></div>}
+  </div>
+</section>
+
+<style>
+  .phero {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(55rem 28rem at 90% 0%, rgb(217 164 65 / 22%), transparent 60%),
+      radial-gradient(40rem 26rem at -10% 120%, var(--phero-glow), transparent 60%),
+      var(--soil);
+    padding-block: clamp(var(--s-7), 6vw, var(--s-9));
+  }
+
+  .phero--paddy {
+    --phero-glow: rgb(63 107 74 / 40%);
+  }
+
+  .phero--terra {
+    --phero-glow: rgb(180 83 42 / 30%);
+  }
+
+  .phero--overlap {
+    padding-bottom: clamp(7rem, 10vw, 9rem);
+  }
+
+  /* Faint kolam dot grid. */
+  .phero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgb(232 199 126 / 15%) 1.4px, transparent 1.6px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(100deg, #000 0%, transparent 55%);
+    pointer-events: none;
+  }
+
+  .phero__inner {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: var(--s-7);
+    align-items: center;
+  }
+
+  @media (min-width: 60rem) {
+    .phero__inner--aside {
+      grid-template-columns: 1fr minmax(18rem, 26rem);
+      gap: var(--s-8);
+    }
+  }
+
+  .phero h1 {
+    margin-top: var(--s-3);
+    font-size: clamp(2.25rem, 1.7rem + 2.6vw, 3.75rem);
+    max-width: 18ch;
+  }
+
+  .phero__lead {
+    margin-top: var(--s-4);
+    max-width: 54ch;
+    font-size: var(--t-lg);
+    line-height: var(--leading-snug);
+    color: #ede2ce;
+  }
+
+  .phero__trust {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-5) 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-5);
+    font-size: var(--t-sm);
+    color: #ede2ce;
+  }
+
+  .phero__trust li {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+
+  .phero__trust :global(svg) {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 2px;
+    border-radius: 50%;
+    background: rgb(217 164 65 / 20%);
+    color: var(--gold-light);
+  }
+
+  .phero__actions {
+    margin-top: var(--s-6);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+  }
+</style>

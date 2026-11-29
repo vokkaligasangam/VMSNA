@@ -7,17 +7,20 @@ import PageLayout from '../../layouts/PageLayout.astro';
   kicker="Your membership"
   lead="Your membership status, receipts, and how to change or cancel it."
   noindex={true}
+  overlap
 >
-  <section class="section">
-    <div class="container">
+  <section>
+    <div class="container lift">
       <div data-gate="unknown">
-        <div class="gate-loading" aria-hidden="true">
-          <span class="gate-loading__bar"></span><span class="gate-loading__bar"></span>
+        <div class="sheet">
+          <div class="gate-loading" aria-hidden="true">
+            <span class="gate-loading__bar"></span><span class="gate-loading__bar"></span>
+          </div>
         </div>
       </div>
 
       <div data-gate="guest">
-        <div class="panel">
+        <div class="panel panel--main panel--narrow">
           <h2>Please sign in</h2>
           <p class="panel__note">Sign in to see your membership and receipts.</p>
           <p><a class="btn btn--primary" href="/login/?next=/account/billing/">Sign in</a></p>
@@ -27,7 +30,7 @@ import PageLayout from '../../layouts/PageLayout.astro';
       <div data-gate="member pending rejected">
         <div class="billing">
           <div>
-            <section class="panel">
+            <section class="panel panel--main">
               <h2>Membership</h2>
               <dl class="facts">
                 <div><dt>Status</dt><dd data-bill="state">—</dd></div>
@@ -69,7 +72,10 @@ import PageLayout from '../../layouts/PageLayout.astro';
             </section>
           </div>
 
-          <aside class="panel">
+          <aside class="panel panel--aside">
+            <span class="icon-tile" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2Z"/><path d="M9 8.5h6M9 12h6"/></svg>
+            </span>
             <h2>Questions about billing</h2>
             <p class="panel__note">
               If a payment looks wrong, or you need a receipt for a previous
@@ -218,15 +224,29 @@ import PageLayout from '../../layouts/PageLayout.astro';
 
   @media (min-width: 58rem) {
     .billing {
-      grid-template-columns: 1.6fr 1fr;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      gap: var(--s-6);
     }
   }
 
   .panel {
-    background: var(--surface-raised);
+    background: #fff;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     padding: var(--s-5);
+    box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
+  }
+
+  /* Main cards, styled like the Support form card. */
+  .panel--main {
+    border: 0;
+    border-radius: 22px;
+    padding: clamp(var(--s-5), 4vw, var(--s-7));
+    box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
+  }
+
+  .panel--narrow {
+    max-width: 60ch;
   }
 
   .panel + .panel {
@@ -234,8 +254,14 @@ import PageLayout from '../../layouts/PageLayout.astro';
   }
 
   .panel h2 {
+    font-size: var(--t-xl);
+    margin-bottom: var(--s-4);
+  }
+
+  .panel--aside h2 {
+    margin-top: var(--s-4);
     font-size: var(--t-lg);
-    margin-bottom: var(--s-3);
+    margin-bottom: 0;
   }
 
   .panel__note {
@@ -244,17 +270,30 @@ import PageLayout from '../../layouts/PageLayout.astro';
     margin-top: var(--s-3);
   }
 
+  /* .btn sets display, which would otherwise override the hidden attribute
+     the script uses to show only the button that applies. */
+  .panel__actions [hidden] {
+    display: none;
+  }
+
   .panel__actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-3);
-    margin-top: var(--s-4);
+    margin-top: var(--s-5);
   }
 
   .facts {
     display: grid;
-    gap: var(--s-3) var(--s-5);
-    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+    gap: var(--s-3);
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  }
+
+  /* Each fact as a small tile. */
+  .facts > div {
+    padding: var(--s-3) var(--s-4);
+    border-radius: var(--radius);
+    background: var(--surface-sunk);
   }
 
   .facts dt {
@@ -266,7 +305,9 @@ import PageLayout from '../../layouts/PageLayout.astro';
 
   .facts dd {
     margin: 2px 0 0;
-    font-size: var(--t-sm);
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+    color: var(--text);
   }
 
   .table-wrap {
@@ -281,8 +322,9 @@ import PageLayout from '../../layouts/PageLayout.astro';
     min-width: 28rem;
   }
 
-  .receipts th,
-  .receipts td {
+  /* Rows are built by the script, so these reach them with :global. */
+  .receipts :global(th),
+  .receipts :global(td) {
     text-align: left;
     padding: var(--s-3);
     border-bottom: 1px solid var(--line);
@@ -295,9 +337,10 @@ import PageLayout from '../../layouts/PageLayout.astro';
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-muted);
+    background: var(--surface-sunk);
   }
 
-  .receipts tbody th {
+  .receipts :global(tbody th) {
     font-family: var(--font-sans);
     font-weight: 400;
   }
