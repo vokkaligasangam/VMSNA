@@ -279,6 +279,8 @@ const linkedEvents = (await getCollection('events'))
   }
 
   .viewer {
+    /* The base reset zeroes margins, which strips the browser's centring. */
+    margin: auto;
     max-width: min(96vw, 80rem);
     max-height: 96vh;
     padding: var(--s-3);
