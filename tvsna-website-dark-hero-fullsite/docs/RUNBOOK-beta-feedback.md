@@ -51,15 +51,19 @@ GITHUB_FEEDBACK_REPO=raghuraja060876/vmsna-beta-feedback
 BETA_ORIGIN=https://vmsna--beta-a85outgv.web.app
 ```
 
-### 4. Create the board
+### 4. The board
 
-1. GitHub → your profile (`raghuraja060876`) → Projects → New project → **Board**. Name it "Beta feedback".
-2. Set the **Status** columns to: `New`, `Planned`, `In progress`, `Fixed on beta`, `Won't fix`.
-3. Under Workflows:
-   - **Auto-add to project**: choose `vmsna-beta-feedback`, with filter `is:issue label:beta-feedback`.
-   - **Item added to project**: set Status to `New`.
-   - **Item closed**: set Status to `Fixed on beta`.
-   - This workflow also fires for issues closed as "not planned". For those, set Status back to `Won't fix` by hand.
+**Already created:** the private project
+[Beta feedback](https://github.com/users/raghuraja060876/projects/1). It is linked to `vmsna-beta-feedback`, and its **Status** field has `New`, `Planned`, `In progress`, `Fixed on beta` and `Won't fix`.
+
+These settings can only be changed in GitHub's website. Open the board and:
+
+1. **Use the board layout:** click the "View 1" tab → Layout → **Board**, then rename the tab "Triage". Columns follow Status.
+2. **Turn on the workflows** (⋯ menu → Workflows):
+   - **Auto-add to project:** choose `vmsna-beta-feedback`, with filter `is:issue label:beta-feedback`, and turn it on.
+   - **Item added to project:** set Status to `New`.
+   - **Item closed:** set Status to `Fixed on beta`. This also fires for issues closed as "not planned"; for those, set Status back to `Won't fix` by hand.
+3. **Add collaborators** who will triage: on the board's Settings → Manage access. They also need access to the repository.
 
 ### 5. Deploy
 
