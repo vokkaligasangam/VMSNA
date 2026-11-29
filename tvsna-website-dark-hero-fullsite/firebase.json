@@ -10,7 +10,7 @@
   },
   "functions": {
     "source": "functions",
-    "runtime": "nodejs20"
+    "runtime": "nodejs24"
   },
   "hosting": {
     "site": "vmsna",
