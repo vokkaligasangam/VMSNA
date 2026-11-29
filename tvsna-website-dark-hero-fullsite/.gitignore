@@ -78,3 +78,5 @@ serviceAccountKey*.json
 # Astro
 web/dist/
 web/.astro/
+web/dist-preview/
+firebase.preview.json

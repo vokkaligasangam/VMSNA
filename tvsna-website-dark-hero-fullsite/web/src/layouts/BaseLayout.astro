@@ -25,6 +25,10 @@ const {
   noindex = false,
 } = Astro.props;
 
+/** Preview-channel builds (npm run deploy:preview) must never be indexed. */
+const isPreviewBuild = import.meta.env.PUBLIC_DEPLOY_ENV === 'preview';
+const robotsNoindex = noindex || isPreviewBuild;
+
 const pageTitle = suffix ? `${title} — ${site.name}` : title;
 const canonical = new URL(Astro.url.pathname, Astro.site ?? site.url).href;
 
@@ -50,7 +54,7 @@ const orgJsonLd = {
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {robotsNoindex && <meta name="robots" content="noindex, nofollow" />}
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={site.legalName} />
