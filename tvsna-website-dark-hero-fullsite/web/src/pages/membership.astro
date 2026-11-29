@@ -1164,6 +1164,9 @@ const faqs = [
       radial-gradient(40rem 20rem at 100% 0%, rgb(217 164 65 / 18%), transparent 60%),
       var(--soil);
     padding-block: var(--s-8);
+    /* Sit flush on the dark footer instead of leaving its top margin as a
+       cream strip between two dark bands. */
+    margin-bottom: calc(-1 * var(--s-8));
   }
 
   .closing__inner {

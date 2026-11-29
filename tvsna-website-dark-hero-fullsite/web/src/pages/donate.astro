@@ -1,109 +1,296 @@
 ---
-import PageLayout from '../layouts/PageLayout.astro';
-
-const presets = [25, 50, 100, 250];
+import BaseLayout from '../layouts/BaseLayout.astro';
 
 /*
-  The EIN is shown only once it is configured (PUBLIC_ORG_EIN at build time,
-  and ORG_EIN on the functions side for receipts). Until then the line is
-  left out rather than displaying a placeholder to donors.
+  Donate.
+
+  The gift form sits in the hero so the first screen is the action, not a
+  description of it. Everything below the fold answers the questions a donor
+  has before giving: where the money goes, whether it is safe, whether it is
+  receipted, and what else they can do.
+
+  Presets follow the Indian custom of adding one to a gift (51, 101, 251…).
+  The values are plain numbers here — swap them for round amounts if the
+  committee prefers.
+
+  Payment logic is unchanged: the browser sends { amount in cents, currency,
+  recurring } to createDonationSession and is redirected to Stripe Checkout.
+  Limits ($5–$20,000) are enforced server-side in functions/src/stripe.
+
+  The EIN is shown only once configured (PUBLIC_ORG_EIN at build time; ORG_EIN
+  on the functions side for receipts).
 */
+
+const presets = [51, 101, 251, 501, 1001];
+const defaultAmount = 101;
 const ein = (import.meta.env.PUBLIC_ORG_EIN ?? '').trim();
+
+const uses = [
+  {
+    icon: '<path d="M12 4 2.5 8.5 12 13l9.5-4.5Z"/><path d="M6.5 10.5V15c1.6 1.6 3.5 2.4 5.5 2.4s3.9-.8 5.5-2.4v-4.5"/><path d="M21.5 8.5v5"/>',
+    title: 'Scholarships',
+    body: 'For students in member families, so a bright child’s education never stalls for want of money.',
+  },
+  {
+    icon: '<path d="M4 19.5V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13.5"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20"/><path d="M8.5 8.5h7M8.5 12h5"/>',
+    title: 'Youth and language programmes',
+    body: 'Classes, arts and gatherings run by the chapters, so children growing up here know where their family comes from.',
+  },
+  {
+    icon: '<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/>',
+    title: 'Family assistance',
+    body: 'Education, medical and employment support for member families, handled quietly and in confidence.',
+  },
+];
+
+const promises = [
+  {
+    icon: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    title: 'Secure',
+    body: 'Payment is taken by Stripe. Card details are entered on Stripe’s own pages and never reach vmsna.org.',
+  },
+  {
+    icon: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2Z"/><path d="M9 8.5h6M9 12h6"/>',
+    title: 'Receipted',
+    body: 'An emailed receipt for every gift — including every month of a monthly gift — to keep for your records.',
+  },
+  {
+    icon: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2 2 4-4"/>',
+    title: 'Tax-deductible in the US',
+    body: `VMSNA is a registered 501(c)(3) non-profit. Gifts from US taxpayers are deductible to the extent allowed by law.${ein ? ` EIN ${ein}.` : ''}`,
+  },
+];
+
+const faqs = [
+  {
+    q: 'Can I stop or change a monthly gift?',
+    a: 'Yes, at any time. Reply to any of your monthly receipt emails and we will change or stop it for you.',
+  },
+  {
+    q: 'Can I give from Canada?',
+    a: 'Yes — choose CAD next to the amount. Our receipts follow US rules, so please check with your tax adviser about deductibility in Canada.',
+  },
+  {
+    q: 'Do I need an account to give?',
+    a: 'No. Anyone can give, signed in or not. Stripe asks only for what it needs to take the payment and send your receipt.',
+  },
+  {
+    q: 'Can I give in honour or memory of someone, or sponsor something specific?',
+    a: 'Gladly. Get in touch and we will arrange it with the committee that runs the programme.',
+  },
+];
+
+const check =
+  '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 ---
 
-<PageLayout
+<BaseLayout
   title="Donate"
-  kicker="Support the work"
-  lead="Donations fund scholarships, youth and language programmes, and direct assistance to member families who need it."
+  description="Support scholarships, youth and language programmes and family assistance. Secure payment by Stripe, with an emailed receipt for every gift."
 >
-  <section class="section">
-    <div class="container give">
-      <div class="panel">
-        <h2>Make a donation</h2>
-
-        <form id="donate-form" novalidate>
-          <fieldset class="freq">
-            <legend class="visually-hidden">How often</legend>
-            <label class="seg"><input type="radio" name="freq" value="once" checked /><span>One time</span></label>
-            <label class="seg"><input type="radio" name="freq" value="monthly" /><span>Monthly</span></label>
-          </fieldset>
-
-          <div class="amounts" role="group" aria-label="Amount">
-            {
-              presets.map((p) => (
-                <button type="button" class="amount" data-amount={p}>
-                  ${p}
-                </button>
-              ))
-            }
-          </div>
-
-          <div class="field">
-            <label for="custom">Or another amount</label>
-            <div class="custom">
-              <span aria-hidden="true">$</span>
-              <input id="custom" name="custom" type="number" min="5" max="20000" step="1" inputmode="decimal" placeholder="0" />
-              <select id="currency" aria-label="Currency">
-                <option value="usd">USD</option>
-                <option value="cad">CAD</option>
-              </select>
-            </div>
-          </div>
-
-          <p class="status" data-give-status hidden></p>
-          <button class="btn btn--primary" type="submit" id="give">Continue to payment</button>
-          <p class="secure">
-            Payment is handled by Stripe. Card details are entered on Stripe's
-            own pages and never reach vmsna.org.
-          </p>
-        </form>
+  <!-- ======================================================== hero + form -->
+  <section class="hero on-dark">
+    <div class="container hero__inner">
+      <div class="hero__copy">
+        <p class="kicker">Give</p>
+        <h1>Keep the roots strong for the next generation</h1>
+        <p class="hero__lead">
+          Your gift funds scholarships, the chapters’ youth and language
+          programmes, and support for families in our community when they need
+          it most.
+        </p>
+        <ul class="hero__trust">
+          <li><Fragment set:html={check} /> Secure checkout by Stripe</li>
+          <li><Fragment set:html={check} /> Receipt emailed for every gift</li>
+          <li><Fragment set:html={check} /> Tax-deductible in the US</li>
+        </ul>
       </div>
 
-      <aside>
-        <section class="panel">
-          <h2>Where it goes</h2>
-          <ul class="uses">
-            <li><strong>Scholarships</strong> for students in member families.</li>
-            <li><strong>Youth and language programmes</strong> run by the chapters.</li>
-            <li><strong>Family assistance</strong> — education, medical and employment support.</li>
-          </ul>
-        </section>
+      <form id="donate-form" class="give" novalidate aria-labelledby="give-h">
+        <h2 id="give-h" class="give__h">Make a gift</h2>
 
-        <section class="panel">
-          <h2>Tax-deductible in the United States</h2>
-          <p class="note">
-            VMSNA is a registered 501(c)(3) non-profit. Donations from US
-            taxpayers are tax-deductible to the extent allowed by law. You will
-            receive an emailed receipt for every gift, including each month of
-            a monthly gift.
-          </p>
-          <p class="note">
-            {ein && <><strong>EIN:</strong> {ein} · </>}No goods or services are
-            provided in exchange for a donation.
-          </p>
-        </section>
+        <fieldset class="freq">
+          <legend class="visually-hidden">How often</legend>
+          <label class="freq__opt">
+            <input type="radio" name="freq" value="once" checked />
+            <span>One time</span>
+          </label>
+          <label class="freq__opt">
+            <input type="radio" name="freq" value="monthly" />
+            <span>Monthly</span>
+          </label>
+          <span class="freq__thumb" aria-hidden="true"></span>
+        </fieldset>
+        <!-- Always in the layout (only its visibility changes), so switching
+             to monthly never shifts the amount buttons under the pointer. -->
+        <p class="give__hint" data-monthly-hint aria-live="polite">
+          <span data-hint-text></span>
+        </p>
 
-        <section class="panel">
-          <h2>Sponsor a programme</h2>
-          <p class="note">
-            To fund a named scholarship or a chapter's classes,
-            <a href="/contact/?subject=Sponsorship">talk to us</a> and we will
-            put you with the committee that runs it.
-          </p>
-        </section>
-      </aside>
+        <fieldset class="amounts">
+          <legend class="visually-hidden">Amount</legend>
+          {
+            presets.map((p) => (
+              <button
+                type="button"
+                class:list={['amount', { 'amount--on': p === defaultAmount }]}
+                data-amount={p}
+                aria-pressed={p === defaultAmount ? 'true' : 'false'}
+              >
+                ${p.toLocaleString('en-US')}
+              </button>
+            ))
+          }
+          <button type="button" class="amount amount--other" data-other aria-pressed="false">Other</button>
+        </fieldset>
+        <p class="give__note">Amounts ending in one follow the custom of adding one to a gift — or give any amount you like.</p>
+
+        <div class="custom" data-custom hidden>
+          <label for="custom" class="visually-hidden">Your amount</label>
+          <span class="custom__sym" aria-hidden="true">$</span>
+          <input id="custom" name="custom" type="number" min="5" max="20000" step="1" inputmode="decimal" placeholder="Enter amount" />
+          <label for="currency" class="visually-hidden">Currency</label>
+          <select id="currency" aria-label="Currency">
+            <option value="usd">USD</option>
+            <option value="cad">CAD</option>
+          </select>
+        </div>
+
+        <p class="status" data-give-status hidden></p>
+
+        <button class="btn btn--gold give__submit" type="submit" id="give">Donate $101</button>
+
+        <p class="give__secure">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          You will finish on Stripe’s secure page. Nothing is charged until you confirm there.
+        </p>
+      </form>
     </div>
   </section>
-</PageLayout>
+
+  <!-- ======================================================== where it goes -->
+  <section class="section uses" aria-labelledby="uses-h">
+    <div class="container">
+      <p class="kicker">Where your gift goes</p>
+      <h2 id="uses-h">Three things, all close to home</h2>
+      <ul class="uses__grid">
+        {
+          uses.map((u, i) => (
+            <li class="use">
+              <span class="use__n" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <span class="use__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={u.icon} />
+              </span>
+              <h3>{u.title}</h3>
+              <p>{u.body}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <!-- ======================================================== promises -->
+  <section class="section promises" aria-labelledby="promises-h">
+    <div class="container promises__inner">
+      <div class="promises__head">
+        <p class="kicker">Our promise to donors</p>
+        <h2 id="promises-h">Your gift, handled with care</h2>
+        <p class="promises__lead">
+          No goods or services are provided in exchange for a donation, and
+          every gift is acknowledged in writing.
+        </p>
+      </div>
+      <ul class="promises__list">
+        {
+          promises.map((p) => (
+            <li class="promise">
+              <span class="promise__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={p.icon} />
+              </span>
+              <div>
+                <h3>{p.title}</h3>
+                <p>{p.body}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <!-- ======================================================== other ways + faq -->
+  <section class="section more" aria-labelledby="more-h">
+    <div class="container more__inner">
+      <div>
+        <p class="kicker">Other ways to give</p>
+        <h2 id="more-h">Make it personal</h2>
+        <div class="ways">
+          <a class="way" href="/contact/?subject=Sponsorship">
+            <h3>Sponsor a programme</h3>
+            <p>Fund a named scholarship or a chapter’s classes for a year.</p>
+            <span class="way__go" aria-hidden="true">→</span>
+          </a>
+          <a class="way" href="/contact/?subject=Tribute%20gift">
+            <h3>Give in honour or memory</h3>
+            <p>Mark a birth, a wedding or a life well lived with a gift in someone’s name.</p>
+            <span class="way__go" aria-hidden="true">→</span>
+          </a>
+          <a class="way" href="/membership/">
+            <h3>Become a member</h3>
+            <p>Membership dues sustain the community year round.</p>
+            <span class="way__go" aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+
+      <div>
+        <p class="kicker">Questions</p>
+        <h2>Before you give</h2>
+        <div class="faq">
+          {
+            faqs.map((f) => (
+              <details class="faq__item">
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== closing -->
+  <section class="closing on-dark">
+    <div class="container closing__inner">
+      <h2>Every gift keeps a family connected to where it came from.</h2>
+      <a class="btn btn--gold" href="#donate-form" data-jump>Make a gift</a>
+    </div>
+  </section>
+
+  <!-- Phones: keep the action in reach while reading. -->
+  <div class="stickybar" data-stickybar hidden>
+    <span class="stickybar__label" data-sticky-label>Donate $101</span>
+    <a class="btn btn--gold btn--sm" href="#donate-form" data-jump>Give now</a>
+  </div>
+</BaseLayout>
 
 <script>
   import { readableError } from '../lib/adminApi';
 
   const form = document.getElementById('donate-form') as HTMLFormElement;
   const custom = document.getElementById('custom') as HTMLInputElement;
+  const customRow = document.querySelector<HTMLElement>('[data-custom]')!;
   const currency = document.getElementById('currency') as HTMLSelectElement;
   const submit = document.getElementById('give') as HTMLButtonElement;
-  let selected: number | null = null;
+  const monthlyHint = document.querySelector<HTMLElement>('[data-monthly-hint]')!;
+  const stickyLabel = document.querySelector<HTMLElement>('[data-sticky-label]');
+  const amountButtons = [...document.querySelectorAll<HTMLButtonElement>('.amount')];
+
+  let selected: number | null = Number(
+    document.querySelector<HTMLButtonElement>('.amount--on')?.dataset.amount ?? '',
+  ) || null;
 
   function say(tone: 'error' | 'info', message: string) {
     const box = document.querySelector<HTMLElement>('[data-give-status]');
@@ -113,38 +300,57 @@ const ein = (import.meta.env.PUBLIC_ORG_EIN ?? '').trim();
     box.textContent = message;
   }
 
-  document.querySelectorAll<HTMLButtonElement>('.amount').forEach((btn) =>
+  const isMonthly = () =>
+    (document.querySelector('input[name="freq"]:checked') as HTMLInputElement)?.value === 'monthly';
+
+  function press(btn: HTMLButtonElement) {
+    amountButtons.forEach((b) => {
+      const on = b === btn;
+      b.classList.toggle('amount--on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  /* The button says exactly what will happen: "Donate $101 a month". */
+  function label() {
+    const dollars = selected ?? Number(custom.value);
+    const money =
+      dollars >= 5
+        ? new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: currency.value.toUpperCase(),
+            minimumFractionDigits: Number.isInteger(dollars) ? 0 : 2,
+            maximumFractionDigits: 2,
+          }).format(dollars)
+        : '';
+    const text = money ? `Donate ${money}${isMonthly() ? ' a month' : ''}` : 'Choose an amount';
+    if (!submit.disabled) submit.textContent = text;
+    if (stickyLabel) stickyLabel.textContent = text;
+    const hint = monthlyHint.querySelector<HTMLElement>('[data-hint-text]')!;
+    hint.textContent = isMonthly() ? 'Monthly gifts help the chapters plan ahead.' : '';
+  }
+
+  amountButtons.forEach((btn) =>
     btn.addEventListener('click', () => {
-      selected = Number(btn.dataset.amount);
-      custom.value = '';
-      document.querySelectorAll('.amount').forEach((b) => b.classList.toggle('amount--on', b === btn));
+      press(btn);
+      if (btn.dataset.other !== undefined) {
+        selected = null;
+        customRow.hidden = false;
+        custom.focus();
+      } else {
+        selected = Number(btn.dataset.amount);
+        custom.value = '';
+        customRow.hidden = true;
+      }
+      label();
     }),
   );
 
   custom.addEventListener('input', () => {
     selected = null;
-    document.querySelectorAll('.amount').forEach((b) => b.classList.remove('amount--on'));
     label();
   });
 
-  /* The button says exactly what will happen: "Donate $50 a month". */
-  function label() {
-    if (submit.disabled) return;
-    const dollars = selected ?? Number(custom.value);
-    const monthly =
-      (document.querySelector('input[name="freq"]:checked') as HTMLInputElement)?.value === 'monthly';
-    const money = dollars >= 5
-      ? new Intl.NumberFormat('en-US', {
-          style: 'currency',
-          currency: currency.value.toUpperCase(),
-          minimumFractionDigits: Number.isInteger(dollars) ? 0 : 2,
-          maximumFractionDigits: 2,
-        }).format(dollars)
-      : '';
-    submit.textContent = money ? `Donate ${money}${monthly ? ' a month' : ''}` : 'Continue to payment';
-  }
-
-  document.querySelectorAll<HTMLButtonElement>('.amount').forEach((b) => b.addEventListener('click', label));
   document.querySelectorAll<HTMLInputElement>('input[name="freq"]').forEach((r) => r.addEventListener('change', label));
   currency.addEventListener('change', label);
 
@@ -154,15 +360,18 @@ const ein = (import.meta.env.PUBLIC_ORG_EIN ?? '').trim();
     const dollars = selected ?? Number(custom.value);
     if (!dollars || dollars < 5) {
       say('error', 'Please choose an amount of $5 or more.');
+      customRow.hidden = false;
+      custom.focus();
+      return;
+    }
+    if (dollars > 20000) {
+      say('error', 'For gifts over $20,000, please contact us and we will arrange it directly.');
       custom.focus();
       return;
     }
 
-    const recurring =
-      (document.querySelector('input[name="freq"]:checked') as HTMLInputElement)?.value === 'monthly';
-
     submit.disabled = true;
-    submit.textContent = 'Opening Stripe…';
+    submit.textContent = 'Opening secure checkout…';
     say('info', 'Taking you to Stripe’s secure checkout…');
 
     try {
@@ -174,7 +383,7 @@ const ein = (import.meta.env.PUBLIC_ORG_EIN ?? '').trim();
         // Cents, as an integer — never a float, and never a price id.
         amount: Math.round(dollars * 100),
         currency: currency.value,
-        recurring,
+        recurring: isMonthly(),
       });
       const { url } = result.data as { url: string };
       if (!url) throw new Error('Stripe did not return a checkout URL.');
@@ -186,142 +395,630 @@ const ein = (import.meta.env.PUBLIC_ORG_EIN ?? '').trim();
     }
   });
 
+  // "Make a gift" links scroll to the form and put the focus on the amounts.
+  document.querySelectorAll<HTMLAnchorElement>('[data-jump]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      (document.querySelector<HTMLButtonElement>('.amount--on') ?? amountButtons[0])?.focus({ preventScroll: true });
+    }),
+  );
+
+  // Sticky bar on phones, only while the form is off screen.
+  const bar = document.querySelector<HTMLElement>('[data-stickybar]');
+  if (bar && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      bar.hidden = entry.isIntersecting || entry.boundingClientRect.top > 0;
+    }).observe(form);
+  }
+
   if (new URLSearchParams(location.search).get('cancelled')) {
     say('info', 'No payment was taken. You can try again whenever you are ready.');
   }
+
+  label();
 </script>
 
 <style>
-  .give {
-    display: grid;
-    gap: var(--s-5);
-    align-items: start;
+  /* ------------------------------------------------------------ hero */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(55rem 28rem at 90% 0%, rgb(217 164 65 / 24%), transparent 60%),
+      radial-gradient(40rem 26rem at -10% 110%, rgb(180 83 42 / 30%), transparent 60%),
+      var(--soil);
+    padding-block: clamp(var(--s-7), 6vw, var(--s-9));
   }
 
-  @media (min-width: 58rem) {
-    .give {
-      grid-template-columns: 1.3fr 1fr;
-      gap: var(--s-6);
-    }
-  }
-
-  .panel {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: var(--s-5);
-  }
-
-  .panel + .panel {
-    margin-top: var(--s-4);
-  }
-
-  .panel h2 {
-    font-size: var(--t-lg);
-    margin-bottom: var(--s-4);
-  }
-
-  .freq {
-    border: 0;
-    padding: 0;
-    margin: 0 0 var(--s-5);
-    display: flex;
-    gap: var(--s-2);
-  }
-
-  .seg input {
+  /* Faint kolam dot grid, as on the Membership page. */
+  .hero::after {
+    content: '';
     position: absolute;
-    opacity: 0;
+    inset: 0;
+    background-image: radial-gradient(circle, rgb(232 199 126 / 15%) 1.4px, transparent 1.6px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(100deg, #000 0%, transparent 55%);
     pointer-events: none;
   }
 
-  .seg span {
-    display: inline-block;
-    padding: var(--s-2) var(--s-4);
-    border: 1px solid var(--line-strong);
-    border-radius: 999px;
+  .hero__inner {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: var(--s-7);
+    align-items: center;
+  }
+
+  @media (min-width: 60rem) {
+    .hero__inner {
+      grid-template-columns: 1fr 26rem;
+      gap: var(--s-8);
+    }
+  }
+
+  .hero h1 {
+    margin-top: var(--s-3);
+    font-size: clamp(2.25rem, 1.7rem + 2.6vw, 3.75rem);
+    max-width: 16ch;
+  }
+
+  .hero__lead {
+    margin-top: var(--s-4);
+    max-width: 48ch;
+    font-size: var(--t-lg);
+    line-height: var(--leading-snug);
+    color: #ede2ce;
+  }
+
+  .hero__trust {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-6) 0 0;
+    display: grid;
+    gap: var(--s-2);
     font-size: var(--t-sm);
+    color: #ede2ce;
+  }
+
+  .hero__trust li {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+
+  .hero__trust :global(svg) {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 2px;
+    border-radius: 50%;
+    background: rgb(217 164 65 / 20%);
+    color: var(--gold-light);
+  }
+
+  /* ------------------------------------------------------------ gift card */
+  .give {
+    /* A light card on the dark hero: reset the dark-surface tokens. */
+    --text: var(--soil);
+    --text-body: var(--ink);
+    --text-muted: #6b5d4e;
+    --line: #e3d9c8;
+    --line-strong: #c9bca6;
+    --focus: #1a5f7a;
+    --surface: #ffffff;
+    --surface-sunk: #f4eddf;
+    color: var(--text-body);
+    background: #ffffff;
+    border-radius: 20px;
+    padding: var(--s-6);
+    box-shadow: 0 30px 70px -30px rgb(0 0 0 / 65%), 0 0 0 1px rgb(255 255 255 / 6%);
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .give__h {
+    font-size: var(--t-xl);
+    color: var(--text);
+  }
+
+  .freq {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    margin: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface-sunk);
+  }
+
+  .freq__opt {
+    position: relative;
+    z-index: 1;
     cursor: pointer;
   }
 
-  .seg input:checked + span {
-    background: var(--soil);
-    border-color: var(--soil);
-    color: var(--text-on-dark);
+  .freq__opt input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
   }
 
-  .seg input:focus-visible + span {
+  .freq__opt span {
+    display: grid;
+    place-items: center;
+    min-height: 2.75rem;
+    border-radius: 999px;
+    font-weight: 500;
+    color: var(--text-muted);
+    transition: color 0.2s ease;
+  }
+
+  .freq__opt input:checked + span {
+    color: #fff;
+  }
+
+  .freq__opt input:focus-visible + span {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
   }
 
+  .freq__thumb {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc(50% - 4px);
+    border-radius: 999px;
+    background: var(--soil);
+    transition: transform 0.25s ease;
+  }
+
+  .freq:has(input[value='monthly']:checked) .freq__thumb {
+    transform: translateX(100%);
+  }
+
+  .give__hint {
+    margin-block: calc(-1 * var(--s-2)) calc(-1 * var(--s-1));
+    min-height: 1.4em;
+    font-size: var(--t-xs);
+    line-height: 1.4;
+    color: var(--terra-dark);
+    text-align: center;
+  }
+
   .amounts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+    grid-template-columns: repeat(3, 1fr);
     gap: var(--s-2);
-    margin-bottom: var(--s-4);
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 
   .amount {
-    min-height: 44px;
-    border: 1px solid var(--line-strong);
+    min-height: 3.5rem;
+    border: 1.5px solid var(--line-strong);
     border-radius: var(--radius);
-    background: var(--cream);
+    background: var(--surface, #fff);
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
     color: var(--text);
-    font-size: var(--t-base);
     cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, color 0.15s, transform 0.15s;
   }
 
   .amount:hover {
     border-color: var(--terra);
+    transform: translateY(-1px);
   }
 
   .amount--on {
-    background: var(--terra);
     border-color: var(--terra);
+    background: var(--terra);
     color: #fff;
+    box-shadow: 0 8px 18px -10px rgb(180 83 42 / 70%);
+  }
+
+  .amount--other {
+    font-family: var(--font-sans);
+    font-size: var(--t-sm);
+    font-weight: 500;
+  }
+
+  .amount:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .give__note {
+    margin-top: calc(-1 * var(--s-2));
+    font-size: var(--t-xs);
+    color: var(--text-muted);
   }
 
   .custom {
     display: flex;
     align-items: center;
     gap: var(--s-2);
+    padding: 0 var(--s-2) 0 var(--s-4);
+    border: 1.5px solid var(--terra);
+    border-radius: var(--radius);
+    background: var(--surface, #fff);
   }
 
-  .custom span {
+  .custom[hidden] {
+    display: none;
+  }
+
+  .custom__sym {
+    font-family: var(--font-display);
+    font-size: var(--t-xl);
     color: var(--text-muted);
   }
 
   .custom input {
     flex: 1;
     min-width: 0;
+    min-height: 3.25rem;
+    border: 0;
+    background: transparent;
+    font-family: var(--font-display);
+    font-size: var(--t-xl);
+    color: var(--text);
   }
 
-  /* The shared .field select rule is width: 100%, which squeezed the amount
-     box to nothing beside it. */
+  .custom input:focus {
+    outline: none;
+  }
+
+  .custom:focus-within {
+    box-shadow: 0 0 0 3px rgb(180 83 42 / 22%);
+  }
+
   .custom select {
     flex: none;
     width: auto;
-    padding: var(--s-3);
+    padding: var(--s-2) var(--s-3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
-    background: var(--cream);
+    background: var(--surface-sunk);
     color: var(--text);
     font-size: var(--t-sm);
   }
 
-  .secure,
-  .note {
-    font-size: var(--t-sm);
-    color: var(--text-muted);
-    margin-top: var(--s-3);
+  .give__submit {
+    width: 100%;
+    min-height: 3.25rem;
+    justify-content: center;
+    font-size: var(--t-base);
+    font-weight: 600;
   }
 
-  .uses {
+  .give__secure {
+    display: flex;
+    gap: var(--s-2);
+    align-items: flex-start;
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .give__secure svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-top: 1px;
+  }
+
+  /* ------------------------------------------------------------ uses */
+  .uses h2 {
+    margin-top: var(--s-2);
+  }
+
+  .uses__grid {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-6) 0 0;
+    display: grid;
+    gap: var(--s-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  }
+
+  .use {
+    position: relative;
+    padding: var(--s-6) var(--s-5) var(--s-5);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+
+  .use::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--terra), var(--gold));
+  }
+
+  .use__n {
+    position: absolute;
+    top: var(--s-4);
+    right: var(--s-5);
+    font-family: var(--font-display);
+    font-size: 2.75rem;
+    line-height: 1;
+    color: #efe3cf;
+  }
+
+  .use__icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    background: #f6e9dc;
+    color: var(--terra-dark);
+    margin-bottom: var(--s-4);
+  }
+
+  .use__icon svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .use h3 {
+    font-size: var(--t-lg);
+  }
+
+  .use p {
+    margin-top: var(--s-2);
+    font-size: var(--t-sm);
+  }
+
+  /* ------------------------------------------------------------ promises */
+  .promises {
+    background: var(--surface-sunk);
+    border-block: 1px solid var(--line);
+  }
+
+  .promises__inner {
+    display: grid;
+    gap: var(--s-6);
+  }
+
+  @media (min-width: 60rem) {
+    .promises__inner {
+      grid-template-columns: 1fr 1.4fr;
+      gap: var(--s-8);
+      align-items: start;
+    }
+  }
+
+  .promises h2 {
+    margin-top: var(--s-2);
+    max-width: 16ch;
+  }
+
+  .promises__lead {
+    margin-top: var(--s-3);
+    max-width: 40ch;
+    color: var(--text-muted);
+  }
+
+  .promises__list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--s-5);
+  }
+
+  .promise {
+    display: grid;
+    grid-template-columns: 3rem 1fr;
+    gap: var(--s-4);
+    align-items: start;
+  }
+
+  .promise__icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--radius);
+    background: var(--soil);
+    color: var(--gold-light);
+  }
+
+  .promise__icon svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .promise h3 {
+    font-size: var(--t-lg);
+  }
+
+  .promise p {
+    margin-top: var(--s-1);
+    font-size: var(--t-sm);
+  }
+
+  /* ------------------------------------------------------------ more */
+  .more__inner {
+    display: grid;
+    gap: var(--s-8);
+  }
+
+  @media (min-width: 60rem) {
+    .more__inner {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .more h2 {
+    margin-top: var(--s-2);
+  }
+
+  .ways {
     display: grid;
     gap: var(--s-3);
-    padding-left: var(--s-5);
+    margin-top: var(--s-5);
+  }
+
+  .way {
+    position: relative;
+    display: block;
+    padding: var(--s-4) var(--s-7) var(--s-4) var(--s-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    text-decoration: none;
+    color: var(--text-body);
+    transition: border-color 0.15s, transform 0.15s;
+  }
+
+  .way:hover {
+    border-color: var(--terra);
+    transform: translateX(2px);
+  }
+
+  .way h3 {
+    font-size: var(--t-lg);
+    color: var(--text);
+  }
+
+  .way p {
+    margin-top: var(--s-1);
     font-size: var(--t-sm);
   }
 
+  .way__go {
+    position: absolute;
+    right: var(--s-5);
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: var(--t-xl);
+    color: var(--terra);
+  }
+
+  .faq {
+    margin-top: var(--s-5);
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .faq__item {
+    border-bottom: 1px solid var(--line-strong);
+  }
+
+  .faq__item summary {
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s-4);
+    padding-block: var(--s-4);
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .faq__item summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq__item summary::after {
+    content: '+';
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    font-family: var(--font-sans);
+    color: var(--terra-dark);
+    transition: transform 0.2s ease;
+  }
+
+  .faq__item[open] summary::after {
+    transform: rotate(45deg);
+  }
+
+  .faq__item p {
+    padding-bottom: var(--s-4);
+    font-size: var(--t-sm);
+    max-width: 58ch;
+  }
+
+  /* ------------------------------------------------------------ closing */
+  .closing {
+    background:
+      radial-gradient(40rem 20rem at 100% 0%, rgb(217 164 65 / 18%), transparent 60%),
+      var(--soil);
+    padding-block: var(--s-8);
+    /* Sit flush on the dark footer instead of leaving its top margin as a
+       cream strip between two dark bands. */
+    margin-bottom: calc(-1 * var(--s-8));
+  }
+
+  .closing__inner {
+    display: grid;
+    gap: var(--s-5);
+    align-items: center;
+  }
+
+  @media (min-width: 52rem) {
+    .closing__inner {
+      grid-template-columns: 1fr auto;
+    }
+  }
+
+  .closing h2 {
+    max-width: 26ch;
+    font-size: var(--t-2xl);
+  }
+
+  /* ------------------------------------------------------------ sticky bar */
+  .stickybar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    padding-bottom: max(var(--s-3), env(safe-area-inset-bottom));
+    background: var(--soil);
+    color: var(--text-on-dark);
+    box-shadow: 0 -10px 30px -12px rgb(0 0 0 / 45%);
+  }
+
+  .stickybar[hidden] {
+    display: none;
+  }
+
+  .stickybar__label {
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+  }
+
+  @media (min-width: 60rem) {
+    .stickybar {
+      display: none !important;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .freq__thumb,
+    .amount,
+    .way {
+      transition: none;
+    }
+  }
 </style>

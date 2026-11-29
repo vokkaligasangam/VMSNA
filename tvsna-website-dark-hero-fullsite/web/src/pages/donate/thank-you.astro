@@ -1,49 +1,224 @@
 ---
-import PageLayout from '../../layouts/PageLayout.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+/*
+  Where Stripe Checkout returns after a successful gift
+  (success_url in functions/src/stripe/sessions.ts).
+
+  The receipt itself is sent by the webhook (functions/src/stripe/donations.ts):
+  card gifts straight away, bank transfers once they clear.
+*/
 ---
 
-<PageLayout
-  title="Thank you"
-  kicker="Your donation"
-  lead="Thank you for supporting VMSNA."
-  noindex={true}
->
+<BaseLayout title="Thank you" description="Thank you for supporting VMSNA." noindex={true}>
+  <section class="thanks on-dark">
+    <div class="container container-narrow thanks__inner">
+      <span class="thanks__mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" stroke-width="2.5" />
+          <path d="m15 24.5 6.2 6.2L33.5 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <p class="kicker">Your gift</p>
+      <h1>Thank you. Your gift has gone through.</h1>
+      <p class="thanks__lead">
+        It will help fund scholarships, the chapters’ youth and language
+        programmes, and support for families in our community.
+      </p>
+    </div>
+  </section>
+
   <section class="section">
     <div class="container container-narrow">
-      <div class="panel">
-        <h2>Your donation has gone through</h2>
-        <p>
-          We are emailing your receipt to the address you gave at checkout —
-          please keep it for your records. If you paid by bank transfer, the
-          receipt follows once the payment clears, which usually takes a few
-          days.
-        </p>
-        <p>
-          VMSNA is a registered 501(c)(3) non-profit, so donations from US
-          taxpayers are tax-deductible to the extent allowed by law.
-        </p>
-        <p class="note">
-          Your gift funds scholarships, the chapters' youth and language
-          programmes, and assistance for member families who need it.
-        </p>
-        <p class="cta">
-          <a class="btn btn--ghost" href="/">Back to the homepage</a>
-          <a class="btn btn--ghost" href="/events/">See what is coming up</a>
-        </p>
+      <div class="receipt">
+        <span class="receipt__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2Z" /><path d="M9 8.5h6M9 12h6" />
+          </svg>
+        </span>
+        <div>
+          <h2>Your receipt is on its way</h2>
+          <p>
+            We are emailing it to the address you gave at checkout — please keep
+            it for your records. If you paid by bank transfer, the receipt
+            follows once the payment clears, which usually takes a few days.
+          </p>
+          <p class="receipt__note">
+            VMSNA is a registered 501(c)(3) non-profit, so donations from US
+            taxpayers are tax-deductible to the extent allowed by law. No goods
+            or services were provided in exchange for your gift.
+          </p>
+        </div>
+      </div>
+
+      <h2 class="next__h">While you are here</h2>
+      <div class="next">
+        <a class="next__card" href="/events/">
+          <h3>See what is coming up</h3>
+          <p>Chapter gatherings, youth meets and the national convention.</p>
+        </a>
+        <a class="next__card" href="/membership/">
+          <h3>Become a member</h3>
+          <p>Join the directory, the mentorship network and member events.</p>
+        </a>
+        <a class="next__card" href="/contact/?subject=About%20my%20donation">
+          <h3>A question about your gift?</h3>
+          <p>Write to us — we read every message.</p>
+        </a>
       </div>
     </div>
   </section>
-</PageLayout>
+</BaseLayout>
 
 <style>
-  .panel {
-    background: var(--surface-raised);
+  .thanks {
+    position: relative;
+    overflow: hidden;
+    text-align: center;
+    background:
+      radial-gradient(40rem 22rem at 50% -10%, rgb(217 164 65 / 28%), transparent 65%),
+      var(--soil);
+    padding-block: clamp(var(--s-8), 8vw, var(--s-9));
+  }
+
+  .thanks::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgb(232 199 126 / 14%) 1.4px, transparent 1.6px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(ellipse at center, transparent 30%, #000 85%);
+    pointer-events: none;
+  }
+
+  .thanks__inner {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+  }
+
+  .thanks__mark {
+    display: block;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-bottom: var(--s-5);
+    color: var(--gold-light);
+    animation: pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  }
+
+  .thanks__mark svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  @keyframes pop {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+
+  .thanks h1 {
+    margin-top: var(--s-3);
+    max-width: 18ch;
+    font-size: clamp(2.25rem, 1.7rem + 2.4vw, 3.5rem);
+  }
+
+  .thanks__lead {
+    margin-top: var(--s-4);
+    max-width: 46ch;
+    font-size: var(--t-lg);
+    color: #ede2ce;
+  }
+
+  .receipt {
+    display: grid;
+    grid-template-columns: 3rem 1fr;
+    gap: var(--s-4);
+    padding: var(--s-6);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    padding: var(--s-6);
+    background: var(--surface-raised);
   }
-  .panel h2 { font-size: var(--t-xl); margin-bottom: var(--s-3); }
-  .panel p + p { margin-top: var(--s-3); }
-  .note { font-size: var(--t-sm); color: var(--text-muted); }
-  .cta { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-5); }
+
+  .receipt__icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--radius);
+    background: #f6e9dc;
+    color: var(--terra-dark);
+  }
+
+  .receipt__icon svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .receipt h2 {
+    font-size: var(--t-xl);
+  }
+
+  .receipt p {
+    margin-top: var(--s-2);
+  }
+
+  .receipt__note {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .next__h {
+    margin-top: var(--s-7);
+    font-size: var(--t-xl);
+  }
+
+  .next {
+    display: grid;
+    gap: var(--s-3);
+    margin-top: var(--s-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  }
+
+  .next__card {
+    display: block;
+    padding: var(--s-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    text-decoration: none;
+    color: var(--text-body);
+    transition: border-color 0.15s, transform 0.15s;
+  }
+
+  .next__card:hover {
+    border-color: var(--terra);
+    transform: translateY(-2px);
+  }
+
+  .next__card h3 {
+    font-size: var(--t-lg);
+    color: var(--text);
+  }
+
+  .next__card p {
+    margin-top: var(--s-2);
+    font-size: var(--t-sm);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .thanks__mark {
+      animation: none;
+    }
+
+    .next__card {
+      transition: none;
+    }
+  }
 </style>
