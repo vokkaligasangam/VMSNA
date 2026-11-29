@@ -60,6 +60,13 @@ describe('membershipApplications', () => {
     await assertSucceeds(setDoc(doc(db, 'membershipApplications/alice'), application('alice')));
   });
 
+  it('accepts a known membership tier and refuses an invented one', async () => {
+    await assertSucceeds(setDoc(doc(asMember('tara', 'tara@example.com'), 'membershipApplications/tara'),
+      application('tara', { tier: 'family' })));
+    await assertFails(setDoc(doc(asMember('tom', 'tom@example.com'), 'membershipApplications/tom'),
+      application('tom', { tier: 'platinum' })));
+  });
+
   it('refuses an application that is approved at birth', async () => {
     const db = asMember('mallory', 'mallory@example.com');
     await assertFails(setDoc(

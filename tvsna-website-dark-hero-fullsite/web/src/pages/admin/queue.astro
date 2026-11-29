@@ -4,14 +4,63 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 <AdminLayout
   title="Approval queue"
-  lead="Applications waiting for review. Approving one sends the applicant their welcome email and publishes their directory entry."
+  lead="Applications waiting for review. The applicant is emailed the outcome either way. Approving also publishes their directory entry."
 >
   <p class="status" data-queue-status hidden></p>
   <div id="queue" class="queue"></div>
+
+  <dialog class="reject" data-reject-dialog aria-labelledby="reject-h">
+    <form method="dialog" class="reject__form">
+      <h2 id="reject-h" data-reject-title>Decline this application?</h2>
+      <p class="reject__note">
+        The applicant is emailed that their application was not approved, with
+        an invitation to contact the committee.
+      </p>
+      <div class="field">
+        <label for="reject-reason">Reason <span class="field__optional">(recorded for the committee)</span></label>
+        <textarea id="reject-reason" rows="4" maxlength="1000" data-reject-reason></textarea>
+      </div>
+      <label class="reject__share">
+        <input type="checkbox" data-reject-share />
+        <span>Include this reason in the email to the applicant</span>
+      </label>
+      <div class="reject__actions">
+        <button class="btn btn--danger" value="confirm">Decline and email</button>
+        <button class="btn btn--ghost" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
 </AdminLayout>
 
 <script>
   import { getVerificationStatuses, readableError, type VerificationInfo } from '../../lib/adminApi';
+  import { tiers, priceLabel } from '../../config/membership';
+
+  const TIER_LABELS: Record<string, string> = Object.fromEntries(
+    tiers.map((t) => [t.id, `${t.name} · ${priceLabel(t)}`]),
+  );
+
+  const rejectDialog = document.querySelector<HTMLDialogElement>('[data-reject-dialog]')!;
+
+  /** Resolves with the reason and share flag, or null if cancelled. */
+  function askRejection(who: string): Promise<{ reason: string; share: boolean } | null> {
+    const reason = rejectDialog.querySelector<HTMLTextAreaElement>('[data-reject-reason]')!;
+    const share = rejectDialog.querySelector<HTMLInputElement>('[data-reject-share]')!;
+    rejectDialog.querySelector('[data-reject-title]')!.textContent = `Decline ${who}?`;
+    reason.value = '';
+    share.checked = false;
+    rejectDialog.returnValue = '';
+    rejectDialog.showModal();
+    reason.focus();
+    return new Promise((resolve) => {
+      rejectDialog.addEventListener(
+        'close',
+        () =>
+          resolve(rejectDialog.returnValue === 'confirm' ? { reason: reason.value.trim(), share: share.checked } : null),
+        { once: true },
+      );
+    });
+  }
 
   const host = document.getElementById('queue')!;
   const statusBox = document.querySelector<HTMLElement>('[data-queue-status]')!;
@@ -62,6 +111,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     badge.className = `badge ${verified ? 'badge--ok' : 'badge--warn'}`;
     badge.textContent = verified ? 'Email verified' : 'Email not verified';
     head.append(badge);
+
+    // The membership they asked for. They confirm it again when they pay.
+    const tier = TIER_LABELS[data.tier as string];
+    if (tier) {
+      const t = document.createElement('span');
+      t.className = 'badge badge--tier';
+      t.textContent = tier;
+      head.append(t);
+    }
 
     if (data.submittedAt?.toDate) {
       const when = document.createElement('span');
@@ -118,11 +176,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   async function decide(docId: string, data: Record<string, any>, status: 'approved' | 'rejected') {
     const who = data.name || data.email || 'this applicant';
     let reason = '';
+    let share = false;
     if (status === 'rejected') {
-      const entered = prompt(`Reject ${who}?\n\nOptionally give a reason — it is recorded, not emailed automatically.`);
-      if (entered === null) return;
-      reason = entered;
-    } else if (!confirm(`Approve ${who}?\n\nThey will get their welcome email and appear in the member directory.`)) {
+      const answer = await askRejection(who);
+      if (!answer) return;
+      reason = answer.reason;
+      share = answer.share && answer.reason.length > 0;
+    } else if (!confirm(`Approve ${who}?\n\nThey will be emailed their approval with a link to activate, and will appear in the member directory.`)) {
       return;
     }
 
@@ -139,15 +199,21 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       const patch: Record<string, unknown> =
         status === 'approved'
           ? { status, approvedAt: fs.serverTimestamp(), approvedBy: by }
-          : { status, rejectedAt: fs.serverTimestamp(), rejectedBy: by, rejectionReason: reason || 'Not specified' };
+          : {
+              status,
+              rejectedAt: fs.serverTimestamp(),
+              rejectedBy: by,
+              rejectionReason: reason || 'Not specified',
+              shareRejectionReason: share,
+            };
 
       await fs.updateDoc(fs.doc(db(), 'membershipApplications', docId), patch);
       el?.remove();
       say(
         'success',
         status === 'approved'
-          ? `${who} approved. Their welcome email is sent by the status trigger, and their directory entry is published automatically.`
-          : `${who} marked as rejected.`,
+          ? `${who} approved. Their approval email is on its way, and their directory entry is published automatically.`
+          : `${who} declined. They are being emailed the outcome${share ? ', with your reason' : ''}.`,
       );
       if (!host.querySelector('.app')) empty();
     } catch (error) {
@@ -209,6 +275,52 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </script>
 
 <style>
+  .reject {
+    /* The base reset zeroes margins, which strips the browser's centring. */
+    margin: auto;
+    width: min(34rem, 92vw);
+    border: 0;
+    border-radius: var(--radius-lg);
+    padding: var(--s-6);
+    box-shadow: 0 30px 60px -20px rgb(31 23 16 / 45%);
+  }
+
+  .reject::backdrop {
+    background: rgb(31 23 16 / 55%);
+  }
+
+  .reject__form {
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .reject h2 {
+    font-size: var(--t-xl);
+  }
+
+  .reject__note {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .reject__share {
+    display: flex;
+    gap: var(--s-2);
+    align-items: flex-start;
+    font-size: var(--t-sm);
+  }
+
+  .reject__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+  }
+
+  .queue :global(.badge--tier) {
+    background: #f6e9dc;
+    color: var(--terra-dark);
+  }
+
   .queue {
     display: grid;
     gap: var(--s-4);
