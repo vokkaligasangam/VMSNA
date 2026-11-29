@@ -544,6 +544,12 @@ describe('events — admin-managed', () => {
     })));
   });
 
+  it('accepts a recap album id, but nothing that is not an id', async () => {
+    await assertSucceeds(setDoc(doc(asAdmin(), 'events/al1'), event({ albumId: 'AbC123_-x' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/al2'), event({ albumId: '../albums/x' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/al3'), event({ albumId: 42 })));
+  });
+
   it('lets the public read published and cancelled events, but not drafts', async () => {
     await assertSucceeds(getDoc(doc(asAnon(), 'events/pub')));
     await assertSucceeds(getDoc(doc(asAnon(), 'events/can')));
@@ -573,6 +579,11 @@ describe('events — admin-managed', () => {
     await assertFails(updateDoc(doc(asMember('bob', 'bob@example.com'), 'events/pub'), {
       title: 'Hijacked', updatedBy: 'bob', updatedAt: serverTimestamp(),
     }));
+  });
+
+  it('lets the public find the event linked to an album', async () => {
+    await assertSucceeds(getDocs(query(collection(asAnon(), 'events'),
+      where('albumId', '==', 'AbC123_-x'), where('status', 'in', ['published', 'cancelled']))));
   });
 
   it('lets an admin delete only drafts', async () => {

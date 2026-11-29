@@ -73,6 +73,17 @@ const chapters = [
       <p class="field__hint">Adds a Register button. Must start with https://.</p>
     </div>
 
+    <div class="field">
+      <label for="ev-album">Recap album <span class="field__optional">optional</span></label>
+      <select id="ev-album" name="albumId">
+        <option value="">No album</option>
+      </select>
+      <p class="field__hint">
+        Photos from this album appear on the event page once both are published.
+        Create albums under <a href="/admin/media/">Media</a>.
+      </p>
+    </div>
+
     <div class="editor__actions">
       <button class="btn btn--primary" type="submit" value="publish" data-save-publish>Save and publish</button>
       <button class="btn btn--ghost" type="submit" value="draft" data-save-draft>Save as draft</button>
@@ -101,6 +112,7 @@ const chapters = [
     type EventInput,
     type EventStatus,
   } from '../../lib/events';
+  import { listAllAlbums, type Album } from '../../lib/media';
 
   const form = document.querySelector<HTMLFormElement>('[data-editor]')!;
   const listBox = document.querySelector<HTMLElement>('[data-list]')!;
@@ -114,6 +126,7 @@ const chapters = [
   let events: AdminEvent[] = [];
   let editing: AdminEvent | null = null;
   let busy = false;
+  let eventsLoaded = false;
 
   const say = (text: string) => (statusBox.textContent = text);
 
@@ -135,6 +148,7 @@ const chapters = [
       chapter: v('chapter'),
       description: v('description'),
       registrationUrl: v('registrationUrl'),
+      albumId: v('albumId'),
     };
   }
 
@@ -150,7 +164,37 @@ const chapters = [
     set('chapter', e.chapter ?? 'National');
     set('description', e.description);
     set('registrationUrl', e.registrationUrl);
+    ensureAlbumOption(e.albumId);
+    set('albumId', e.albumId);
   }
+
+  // ------------------------------------------------------------ albums
+  let albums: Album[] = [];
+  const albumSelect = form.elements.namedItem('albumId') as HTMLSelectElement;
+
+  function albumLabel(a: Album) {
+    return `${a.title} — ${a.date}${a.status === 'draft' ? ' (draft)' : ''}`;
+  }
+
+  function renderAlbumOptions() {
+    const keep = albumSelect.value;
+    albumSelect.replaceChildren(
+      Object.assign(document.createElement('option'), { value: '', textContent: 'No album' }),
+      ...albums.map((a) => Object.assign(document.createElement('option'), { value: a.id, textContent: albumLabel(a) })),
+    );
+    ensureAlbumOption(keep);
+    albumSelect.value = keep;
+  }
+
+  /** An event can point at an album that was since deleted; keep it visible. */
+  function ensureAlbumOption(id: string | undefined) {
+    if (!id || [...albumSelect.options].some((o) => o.value === id)) return;
+    albumSelect.append(
+      Object.assign(document.createElement('option'), { value: id, textContent: `Missing album (${id})` }),
+    );
+  }
+
+  const albumTitle = (id: string | undefined) => albums.find((a) => a.id === id)?.title;
 
   function showErrors(problems: string[]) {
     errorsBox.hidden = problems.length === 0;
@@ -256,7 +300,8 @@ const chapters = [
       strong.textContent = e.title;
       const meta = document.createElement('span');
       meta.className = 'meta';
-      meta.textContent = `${e.location} · ${e.chapter}`;
+      const linked = e.albumId ? albumTitle(e.albumId) ?? 'missing album' : '';
+      meta.textContent = `${e.location} · ${e.chapter}${linked ? ` · Photos: ${linked}` : ''}`;
       name.append(strong, meta);
 
       const when = document.createElement('td');
@@ -326,12 +371,25 @@ const chapters = [
 
   async function refresh() {
     events = await listAllEvents();
+    eventsLoaded = true;
     render();
+  }
+
+  async function loadAlbums() {
+    try {
+      albums = await listAllAlbums();
+      renderAlbumOptions();
+      if (eventsLoaded) render(); // otherwise "No events yet" would flash before they arrive
+    } catch (error) {
+      // Events stay fully usable without the album list.
+      console.warn('Could not load albums', error);
+    }
   }
 
   window.addEventListener(
     'admin:ready',
     () => {
+      loadAlbums();
       refresh().catch((error) => {
         listBox.innerHTML = '';
         const p = document.createElement('p');

@@ -1,5 +1,17 @@
 ---
+import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+
+// Markdown events that name a recap album, so the album page can link back.
+// Firestore events are looked up in the browser.
+const linkedEvents = (await getCollection('events'))
+  .filter((e) => !e.data.draft && e.data.albumId)
+  .map((e) => ({
+    albumId: e.data.albumId!,
+    title: e.data.title,
+    href: `/events/${e.id}/`,
+    start: e.data.start.toISOString(),
+  }));
 
 /*
   Album page for albums managed from /admin/media/, addressed as
@@ -33,6 +45,9 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
           <h1 data-title></h1>
           <p class="lead measure" data-summary></p>
           <p class="where" data-where></p>
+          <p class="from" data-from hidden>
+            From the event <a data-from-link href="/events/"></a><span data-from-date></span>
+          </p>
         </header>
 
         <ul class="photos" data-photos></ul>
@@ -57,10 +72,18 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       <button type="button" data-close aria-label="Close">✕</button>
     </div>
   </dialog>
+
+  <script
+    is:inline
+    type="application/json"
+    id="linked-events"
+    set:html={JSON.stringify(linkedEvents).replace(/</g, '\\u003c')}
+  />
 </BaseLayout>
 
 <script>
   import { fetchAlbum, formatDay, dateFromInput, type Photo } from '../../lib/media';
+  import { fetchEventsForAlbum, formatDate } from '../../lib/events';
 
   const root = document.querySelector<HTMLElement>('[data-album]')!;
   const q = <T extends HTMLElement = HTMLElement>(sel: string, scope: ParentNode = document) =>
@@ -147,6 +170,32 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       }),
     );
     show('ok');
+    linkEvent(album.id);
+  }
+
+  /** "From the event …" — Markdown events first, then Firestore. Optional. */
+  async function linkEvent(albumId: string) {
+    type Linked = { title: string; href: string; start: Date; cancelled?: boolean };
+    const fromMarkdown: Linked[] = (
+      JSON.parse(document.getElementById('linked-events')!.textContent!) as any[]
+    )
+      .filter((e) => e.albumId === albumId)
+      .map((e) => ({ ...e, start: new Date(e.start) }));
+    let found: Linked | undefined = fromMarkdown[0];
+    if (!found) {
+      try {
+        const events = await fetchEventsForAlbum(albumId);
+        found = events.find((e) => !e.cancelled) ?? events[0];
+      } catch (error) {
+        console.warn('Could not look up the event for this album', error);
+      }
+    }
+    if (!found) return;
+    const link = q<HTMLAnchorElement>('[data-from-link]', root);
+    link.href = found.href;
+    link.textContent = found.title;
+    q('[data-from-date]', root).textContent = `, ${formatDate(found.start)}`;
+    q('[data-from]', root).hidden = false;
   }
 
   load().catch(() => show('missing'));
@@ -166,6 +215,15 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   }
 
   .head h1 { margin-block: var(--s-3) var(--s-4); }
+
+  .from {
+    margin-top: var(--s-2);
+    font-size: var(--t-sm);
+  }
+
+  .from[hidden] {
+    display: none;
+  }
 
   .where {
     margin-top: var(--s-3);

@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import RecapAlbum from '../../components/events/RecapAlbum.astro';
 
 /*
   Detail page for events managed from /admin/events/ (Firestore), addressed as
@@ -45,6 +46,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
         <p class="cta" data-cta hidden>
           <a class="btn btn--primary" rel="noopener" data-register>Register for this event</a>
         </p>
+
+        <RecapAlbum />
       </div>
     </div>
   </article>
@@ -52,6 +55,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 
 <script>
   import { formatDate, isPast, safeUrl } from '../../lib/events';
+  import { mountRecapAlbum } from '../../lib/recapAlbum';
 
   const root = document.querySelector<HTMLElement>('[data-event]')!;
   const q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -125,6 +129,10 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
     }
 
     show('ok');
+
+    if (typeof d.albumId === 'string' && d.albumId) {
+      mountRecapAlbum(q('[data-recap-album]'), d.albumId);
+    }
   }
 
   load().catch(() => show('missing'));

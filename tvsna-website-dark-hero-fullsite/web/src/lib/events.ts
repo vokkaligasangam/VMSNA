@@ -28,6 +28,8 @@ export interface FeedEvent {
   registrationUrl?: string;
   recap?: boolean;
   cancelled?: boolean;
+  /** Recap album managed at /admin/media/. */
+  albumId?: string;
   source: 'content' | 'firestore';
 }
 
@@ -41,6 +43,8 @@ export interface EventInput {
   chapter: string;
   description: string;
   registrationUrl?: string;
+  /** Recap album id, or empty for none. */
+  albumId?: string;
 }
 
 export interface AdminEvent extends EventInput {
@@ -150,6 +154,7 @@ export async function fetchPublicEvents(): Promise<FeedEvent[]> {
       summary: summarise(d.description ?? ''),
       registrationUrl: safeUrl(d.registrationUrl),
       cancelled: d.status === 'cancelled',
+      albumId: typeof d.albumId === 'string' ? d.albumId : undefined,
       source: 'firestore',
     });
   });
@@ -219,6 +224,7 @@ export function validate(input: EventInput): string[] {
     problems.push('End date cannot be before the start date.');
   }
   if ((input.time ?? '').length > LIMITS.time) problems.push(`Time must be ${LIMITS.time} characters or fewer.`);
+  if (input.albumId && !/^[A-Za-z0-9_-]{1,64}$/.test(input.albumId)) problems.push('Choose an album from the list.');
   if (input.registrationUrl && !safeUrl(input.registrationUrl.trim())) {
     problems.push('Registration link must be a full https:// address.');
   }
@@ -250,6 +256,7 @@ export async function listAllEvents(): Promise<AdminEvent[]> {
       chapter: d.chapter,
       description: d.description,
       registrationUrl: d.registrationUrl ?? '',
+      albumId: d.albumId ?? '',
       updatedAt: toDate(d.updatedAt),
     };
   });
@@ -277,6 +284,7 @@ export async function saveEvent(id: string | null, input: EventInput, status: Ev
     chapter: input.chapter,
     description: input.description.trim(),
     registrationUrl: optional(input.registrationUrl),
+    albumId: optional(input.albumId),
     status,
     updatedBy: uid,
     updatedAt: fs.serverTimestamp(),
@@ -317,4 +325,40 @@ export function readableFirestoreError(error: unknown): string {
   }
   if (e?.code === 'unavailable') return 'Could not reach the server. Check your connection and try again.';
   return e?.message ?? 'Something went wrong. Please try again.';
+}
+
+/**
+ * Published or cancelled events that name this album as their recap. The
+ * status filter is required by the rules for any public query.
+ */
+export async function fetchEventsForAlbum(albumId: string): Promise<FeedEvent[]> {
+  const [{ db }, { collection, getDocs, query, where }] = await Promise.all([
+    import('./firebase'),
+    import('firebase/firestore'),
+  ]);
+  const snap = await getDocs(
+    query(
+      collection(db(), 'events'),
+      where('albumId', '==', albumId),
+      where('status', 'in', ['published', 'cancelled']),
+    ),
+  );
+  return snap.docs.flatMap((doc) => {
+    const d = doc.data();
+    const start = toDate(d.start);
+    if (!start || typeof d.title !== 'string') return [];
+    return [{
+      id: doc.id,
+      href: `/events/view/?id=${encodeURIComponent(doc.id)}`,
+      title: d.title,
+      start,
+      end: toDate(d.end),
+      location: d.location ?? '',
+      chapter: d.chapter ?? 'National',
+      summary: '',
+      cancelled: d.status === 'cancelled',
+      albumId,
+      source: 'firestore' as const,
+    }];
+  });
 }
