@@ -1,0 +1,752 @@
+---
+import { getCollection } from 'astro:content';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { LIMITS } from '../../lib/media';
+
+const chapters = [
+  'National',
+  ...(await getCollection('chapters')).sort((a, b) => a.data.order - b.data.order).map((c) => c.data.name),
+];
+---
+
+<AdminLayout
+  title="Media"
+  lead="Create albums and upload photographs. Published albums appear on the Media page straight away."
+>
+  <div class="layout">
+    <aside class="albums">
+      <div class="albums__head">
+        <h2>Albums</h2>
+        <button class="btn btn--primary btn--sm" type="button" data-new-album>New album</button>
+      </div>
+      <ul class="albums__list" data-album-list>
+        <li class="muted">Loading…</li>
+      </ul>
+    </aside>
+
+    <section class="detail" data-detail>
+      <p class="muted" data-pick>Choose an album, or create a new one.</p>
+
+      <form class="panel" data-album-form hidden novalidate>
+        <div class="panel__head">
+          <h2 data-form-title>New album</h2>
+          <span class="chip" data-status-chip hidden></span>
+        </div>
+
+        <div class="errors" data-errors role="alert" hidden></div>
+
+        <div class="field">
+          <label for="al-title">Title</label>
+          <input id="al-title" name="title" required maxlength={LIMITS.title} />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="al-date">Date</label>
+            <input id="al-date" name="date" type="date" required />
+          </div>
+          <div class="field">
+            <label for="al-location">Location</label>
+            <input id="al-location" name="location" required maxlength={LIMITS.location} placeholder="Dallas, Texas" />
+          </div>
+          <div class="field">
+            <label for="al-chapter">Chapter</label>
+            <select id="al-chapter" name="chapter">
+              {chapters.map((c) => <option value={c}>{c}</option>)}
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="al-summary">Summary <span class="field__optional">optional</span></label>
+          <textarea id="al-summary" name="summary" rows="2" maxlength={LIMITS.summary}></textarea>
+          <p class="field__hint">One or two sentences, shown on the album card.</p>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn--primary" type="submit" data-save>Create album</button>
+          <button class="btn btn--ghost" type="button" data-publish hidden>Publish</button>
+          <button class="btn btn--ghost" type="button" data-unpublish hidden>Unpublish</button>
+          <button class="btn btn--danger" type="button" data-delete-album hidden>Delete album</button>
+          <span class="status" role="status" aria-live="polite" data-form-status></span>
+        </div>
+      </form>
+
+      <div class="panel" data-photos-panel hidden>
+        <h2>Photographs</h2>
+        <p class="consent">
+          Everything in a published album is public. Check that anyone clearly
+          identifiable is happy to be included — particularly children. Location
+          data is removed from every photo before it is uploaded.
+        </p>
+
+        <label class="drop" data-drop>
+          <input type="file" accept="image/*,.heic,.heif" multiple data-file-input />
+          <span class="drop__h">Drop photos here, or choose files</span>
+          <span class="drop__hint">JPEG, PNG or WebP. Resized to 2000px before upload.</span>
+        </label>
+
+        <ul class="queue" data-queue></ul>
+
+        <ul class="grid" data-grid></ul>
+      </div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import {
+    listAllAlbums,
+    saveAlbum,
+    setAlbumStatus,
+    deleteAlbum,
+    validateAlbum,
+    fetchPhotos,
+    preparePhoto,
+    uploadPhoto,
+    updatePhoto,
+    deletePhoto,
+    movePhoto,
+    syncAlbumSummary,
+    readableError,
+    formatDay,
+    dateFromInput,
+    type Album,
+    type AlbumInput,
+    type Photo,
+  } from '../../lib/media';
+
+  const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+  const listEl = $('[data-album-list]');
+  const form = $<HTMLFormElement>('[data-album-form]');
+  const pick = $('[data-pick]');
+  const errorsEl = $('[data-errors]');
+  const formStatus = $('[data-form-status]');
+  const chip = $('[data-status-chip]');
+  const photosPanel = $('[data-photos-panel]');
+  const grid = $('[data-grid]');
+  const queue = $('[data-queue]');
+  const fileInput = $<HTMLInputElement>('[data-file-input]');
+  const drop = $('[data-drop]');
+
+  let albums: Album[] = [];
+  let current: Album | null = null;
+  let photos: Photo[] = [];
+  let uploading = false;
+
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  };
+
+  function showErrors(problems: string[]) {
+    errorsEl.hidden = problems.length === 0;
+    errorsEl.replaceChildren(...problems.map((p) => el('p', '', p)));
+  }
+
+  async function guard(label: string, fn: () => Promise<unknown>) {
+    formStatus.textContent = `${label}…`;
+    showErrors([]);
+    try {
+      await fn();
+      formStatus.textContent = `${label} — done.`;
+    } catch (error) {
+      formStatus.textContent = '';
+      showErrors([readableError(error)]);
+    }
+  }
+
+  // ------------------------------------------------------------ album list
+
+  function renderList() {
+    if (albums.length === 0) {
+      listEl.replaceChildren(el('li', 'muted', 'No albums yet.'));
+      return;
+    }
+    listEl.replaceChildren(
+      ...albums.map((a) => {
+        const li = el('li');
+        const b = el('button', `album-btn${current?.id === a.id ? ' is-current' : ''}`);
+        b.type = 'button';
+        b.append(
+          el('strong', '', a.title),
+          el('span', 'meta', `${formatDay(dateFromInput(a.date))} · ${a.photoCount} photos`),
+          el('span', `chip chip--${a.status}`, a.status === 'published' ? 'Published' : 'Draft'),
+        );
+        b.addEventListener('click', () => select(a.id));
+        li.append(b);
+        return li;
+      }),
+    );
+  }
+
+  async function refreshAlbums() {
+    albums = await listAllAlbums();
+    if (current) current = albums.find((a) => a.id === current!.id) ?? null;
+    renderList();
+  }
+
+  // ------------------------------------------------------------ album form
+
+  function readForm(): AlbumInput {
+    const v = (n: string) => (form.elements.namedItem(n) as HTMLInputElement).value;
+    return { title: v('title'), date: v('date'), location: v('location'), chapter: v('chapter'), summary: v('summary') };
+  }
+
+  function fillForm(a: Partial<Album>) {
+    const set = (n: string, val = '') => ((form.elements.namedItem(n) as HTMLInputElement).value = val);
+    set('title', a.title);
+    set('date', a.date);
+    set('location', a.location);
+    set('chapter', a.chapter ?? 'National');
+    set('summary', a.summary);
+  }
+
+  function renderForm() {
+    pick.hidden = true;
+    form.hidden = false;
+    showErrors([]);
+    formStatus.textContent = '';
+    $('[data-form-title]').textContent = current ? current.title : 'New album';
+    $('[data-save]').textContent = current ? 'Save details' : 'Create album';
+    chip.hidden = !current;
+    if (current) {
+      chip.className = `chip chip--${current.status}`;
+      chip.textContent = current.status === 'published' ? 'Published' : 'Draft';
+    }
+    $('[data-publish]').hidden = !current || current.status !== 'draft';
+    $('[data-unpublish]').hidden = !current || current.status !== 'published';
+    $('[data-delete-album]').hidden = !current || current.status !== 'draft';
+    photosPanel.hidden = !current;
+  }
+
+  function select(id: string | null) {
+    current = id ? (albums.find((a) => a.id === id) ?? null) : null;
+    const url = new URL(location.href);
+    if (current) url.searchParams.set('album', current.id);
+    else url.searchParams.delete('album');
+    history.replaceState(null, '', url);
+    fillForm(current ?? {});
+    renderForm();
+    renderList();
+    photos = [];
+    grid.replaceChildren();
+    queue.replaceChildren();
+    if (current) loadPhotos();
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = readForm();
+    const problems = validateAlbum(input);
+    if (problems.length) return showErrors(problems);
+    guard(current ? 'Saving' : 'Creating', async () => {
+      const id = await saveAlbum(current?.id ?? null, input);
+      await refreshAlbums();
+      select(id);
+    });
+  });
+
+  $('[data-new-album]').addEventListener('click', () => select(null));
+
+  $('[data-publish]').addEventListener('click', () => {
+    if (!current) return;
+    if (current.photoCount === 0 && !confirm('This album has no photos yet. Publish it anyway?')) return;
+    if (!confirm(`Publish “${current.title}”? Everyone will be able to see it and its photos.`)) return;
+    const id = current.id;
+    guard('Publishing', async () => {
+      await setAlbumStatus(id, 'published');
+      await refreshAlbums();
+      renderForm();
+    });
+  });
+
+  $('[data-unpublish]').addEventListener('click', () => {
+    if (!current || !confirm(`Take “${current.title}” off the public Media page?`)) return;
+    const id = current.id;
+    guard('Unpublishing', async () => {
+      await setAlbumStatus(id, 'draft');
+      await refreshAlbums();
+      renderForm();
+    });
+  });
+
+  $('[data-delete-album]').addEventListener('click', () => {
+    if (!current) return;
+    const n = current.photoCount;
+    if (!confirm(`Delete “${current.title}” and its ${n} ${n === 1 ? 'photo' : 'photos'}? This cannot be undone.`)) return;
+    const id = current.id;
+    guard('Deleting', async () => {
+      await deleteAlbum(id);
+      await refreshAlbums();
+      select(null);
+    });
+  });
+
+  // ------------------------------------------------------------ photos
+
+  async function loadPhotos() {
+    if (!current) return;
+    const id = current.id;
+    try {
+      const list = await fetchPhotos(id);
+      if (current?.id !== id) return; // switched album meanwhile
+      photos = list;
+      renderGrid();
+    } catch (error) {
+      showErrors([readableError(error)]);
+    }
+  }
+
+  async function afterChange(preferredCover?: string) {
+    if (!current) return;
+    await syncAlbumSummary(current.id, preferredCover);
+    await refreshAlbums();
+    renderForm();
+    await loadPhotos();
+  }
+
+  function renderGrid() {
+    if (photos.length === 0) {
+      grid.replaceChildren(el('li', 'muted', 'No photos in this album yet.'));
+      return;
+    }
+    grid.replaceChildren(
+      ...photos.map((p, i) => {
+        const li = el('li', 'tile');
+        const img = el('img');
+        img.src = p.thumbUrl;
+        img.alt = p.caption ?? '';
+        img.loading = 'lazy';
+        img.width = 320;
+        img.height = Math.round((320 * p.height) / p.width);
+        if (current?.coverUrl === p.thumbUrl) li.classList.add('is-cover');
+
+        const caption = el('input', 'tile__caption') as HTMLInputElement;
+        caption.value = p.caption ?? '';
+        caption.placeholder = 'Add a caption';
+        caption.maxLength = 160;
+        caption.setAttribute('aria-label', 'Caption');
+        caption.addEventListener('change', () =>
+          guard('Saving caption', () => updatePhoto(p, { caption: caption.value })),
+        );
+
+        const tools = el('div', 'tile__tools');
+        const btn = (label: string, title: string, fn: () => void, disabled = false) => {
+          const b = el('button', 'tool', label) as HTMLButtonElement;
+          b.type = 'button';
+          b.title = title;
+          b.setAttribute('aria-label', title);
+          b.disabled = disabled;
+          b.addEventListener('click', fn);
+          return b;
+        };
+        const swap = (j: number) =>
+          guard('Reordering', async () => {
+            const other = photos[j];
+            await updatePhoto(p, { order: other.order });
+            await updatePhoto(other, { order: p.order });
+            await loadPhotos();
+          });
+
+        tools.append(
+          btn('←', 'Move earlier', () => swap(i - 1), i === 0),
+          btn('→', 'Move later', () => swap(i + 1), i === photos.length - 1),
+          btn('★', 'Use as album cover', () => guard('Setting cover', () => afterChange(p.thumbUrl))),
+        );
+
+        const others = albums.filter((a) => a.id !== current?.id);
+        if (others.length) {
+          const select = el('select', 'tool tool--select') as HTMLSelectElement;
+          select.setAttribute('aria-label', 'Move to another album');
+          select.append(Object.assign(el('option', '', 'Move to…'), { value: '' }));
+          others.forEach((a) => select.append(Object.assign(el('option', '', a.title), { value: a.id })));
+          select.addEventListener('change', () => {
+            const target = select.value;
+            if (!target) return;
+            guard('Moving', async () => {
+              await movePhoto(p, target, Date.now());
+              await afterChange();
+            });
+          });
+          tools.append(select);
+        }
+
+        tools.append(
+          btn('✕', 'Delete photo', () => {
+            if (!confirm('Delete this photo? This cannot be undone.')) return;
+            guard('Deleting photo', async () => {
+              await deletePhoto(p);
+              await afterChange();
+            });
+          }),
+        );
+
+        li.append(img, caption, tools);
+        return li;
+      }),
+    );
+  }
+
+  async function handleFiles(files: FileList | File[]) {
+    if (!current || uploading) return;
+    const list = [...files];
+    if (list.length === 0) return;
+    uploading = true;
+    const albumId = current.id;
+    let order = photos.reduce((m, p) => Math.max(m, p.order), 0);
+    let ok = 0;
+
+    const rows = list.map((file) => {
+      const li = el('li', 'q');
+      const name = el('span', 'q__name', file.name);
+      const bar = el('progress', 'q__bar') as HTMLProgressElement;
+      bar.max = 1;
+      bar.value = 0;
+      const state = el('span', 'q__state', 'Waiting');
+      li.append(name, bar, state);
+      queue.append(li);
+      return { file, li, bar, state };
+    });
+
+    // One at a time: phones and slow uplinks do better, and order is preserved.
+    for (const row of rows) {
+      try {
+        row.state.textContent = 'Preparing';
+        const prepared = await preparePhoto(row.file);
+        row.state.textContent = 'Uploading';
+        order += 1;
+        await uploadPhoto(albumId, prepared, order, (f) => (row.bar.value = f));
+        row.bar.value = 1;
+        row.state.textContent = 'Done';
+        row.li.classList.add('is-done');
+        ok += 1;
+      } catch (error) {
+        row.state.textContent = readableError(error);
+        row.li.classList.add('is-failed');
+      }
+    }
+
+    uploading = false;
+    fileInput.value = '';
+    if (ok > 0 && current?.id === albumId) await afterChange();
+    // Clear the successful rows; keep failures visible until the next batch.
+    rows.filter((r) => r.li.classList.contains('is-done')).forEach((r) => r.li.remove());
+  }
+
+  fileInput.addEventListener('change', () => fileInput.files && handleFiles(fileInput.files));
+  ['dragenter', 'dragover'].forEach((t) =>
+    drop.addEventListener(t, (e) => {
+      e.preventDefault();
+      drop.classList.add('is-over');
+    }),
+  );
+  ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('is-over')));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if ((e as DragEvent).dataTransfer?.files) handleFiles((e as DragEvent).dataTransfer!.files);
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (uploading) e.preventDefault();
+  });
+
+  window.addEventListener(
+    'admin:ready',
+    async () => {
+      try {
+        await refreshAlbums();
+        const wanted = new URLSearchParams(location.search).get('album');
+        if (wanted && albums.some((a) => a.id === wanted)) select(wanted);
+      } catch (error) {
+        listEl.replaceChildren(el('li', 'errors', `Could not load albums: ${readableError(error)}`));
+      }
+    },
+    { once: true },
+  );
+</script>
+
+<style>
+  .layout {
+    display: grid;
+    gap: var(--s-6);
+    align-items: start;
+  }
+
+  @media (min-width: 60rem) {
+    .layout {
+      grid-template-columns: 18rem 1fr;
+    }
+  }
+
+  .albums__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    margin-bottom: var(--s-3);
+  }
+
+  .albums h2,
+  .panel h2 {
+    font-size: var(--t-lg);
+  }
+
+  .albums__list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--s-2);
+  }
+
+  .albums__list :global(.album-btn) {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    text-align: left;
+    padding: var(--s-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-raised);
+    color: var(--text-body);
+    font: inherit;
+    font-size: var(--t-sm);
+    cursor: pointer;
+  }
+
+  .albums__list :global(.album-btn:hover),
+  .albums__list :global(.album-btn.is-current) {
+    border-color: var(--terra);
+  }
+
+  .albums__list :global(.album-btn strong) {
+    color: var(--text);
+  }
+
+  .albums__list :global(.meta) {
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .albums__list :global(.chip) {
+    justify-self: start;
+    margin-top: var(--s-1);
+  }
+
+  .muted,
+  .albums__list :global(.muted),
+  .grid :global(.muted) {
+    color: var(--text-muted);
+    font-size: var(--t-sm);
+  }
+
+  .panel {
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: var(--s-5);
+    display: grid;
+    gap: var(--s-4);
+    margin-bottom: var(--s-5);
+  }
+
+  .panel[hidden],
+  .actions [hidden],
+  .chip[hidden] {
+    display: none;
+  }
+
+  .panel__head {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-3);
+  }
+
+  .status {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .errors,
+  .albums__list :global(.errors) {
+    border: 1px solid var(--terra);
+    background: #fbeee8;
+    color: var(--terra-dark);
+    border-radius: var(--radius);
+    padding: var(--s-3) var(--s-4);
+    font-size: var(--t-sm);
+  }
+
+  .chip,
+  .albums__list :global(.chip) {
+    display: inline-block;
+    padding: 2px var(--s-2);
+    border-radius: 999px;
+    font-size: var(--t-xs);
+    border: 1px solid var(--line-strong);
+    white-space: nowrap;
+  }
+
+  .chip--published,
+  .albums__list :global(.chip--published) {
+    background: #e6efe5;
+    border-color: var(--paddy);
+    color: var(--paddy);
+  }
+
+  .chip--draft,
+  .albums__list :global(.chip--draft) {
+    background: var(--surface-sunk);
+    color: var(--text-muted);
+  }
+
+  .consent {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+    max-width: 70ch;
+  }
+
+  .drop {
+    display: grid;
+    place-items: center;
+    gap: var(--s-1);
+    padding: var(--s-6) var(--s-4);
+    border: 2px dashed var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface-sunk);
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .drop:hover,
+  .drop.is-over,
+  .drop:focus-within {
+    border-color: var(--terra);
+  }
+
+  .drop input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  .drop__h {
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .drop__hint {
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .queue {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--s-2);
+  }
+
+  .queue :global(.q) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem minmax(0, 1fr);
+    gap: var(--s-3);
+    align-items: center;
+    font-size: var(--t-sm);
+  }
+
+  .queue :global(.q__name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue :global(.q__bar) {
+    width: 100%;
+  }
+
+  .queue :global(.q.is-failed .q__state) {
+    color: var(--terra-dark);
+  }
+
+  .grid {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--s-4);
+    grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  }
+
+  .grid :global(.tile) {
+    display: grid;
+    gap: var(--s-2);
+    padding: var(--s-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .grid :global(.tile.is-cover) {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px var(--gold);
+  }
+
+  .grid :global(.tile img) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunk);
+  }
+
+  .grid :global(.tile__caption) {
+    width: 100%;
+    font: inherit;
+    font-size: var(--t-xs);
+    padding: var(--s-1) var(--s-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+
+  .grid :global(.tile__tools) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+  }
+
+  .grid :global(.tool) {
+    font: inherit;
+    font-size: var(--t-xs);
+    min-width: 2rem;
+    min-height: 2rem;
+    padding: 0 var(--s-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-body);
+    cursor: pointer;
+  }
+
+  .grid :global(.tool:disabled) {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .grid :global(.tool--select) {
+    flex: 1 1 6rem;
+  }
+</style>

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project vmsna-rules-test \"node --test .\""
+    "test": "firebase emulators:exec --only firestore,storage --project vmsna-rules-test \"node --test .\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

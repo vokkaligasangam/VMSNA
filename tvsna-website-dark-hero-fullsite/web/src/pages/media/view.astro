@@ -1,0 +1,281 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+/*
+  Album page for albums managed from /admin/media/, addressed as
+  /media/view/?id=<albumId>. Markdown albums keep their prerendered pages at
+  /media/<slug>/. A draft album resolves only for an administrator, which
+  makes this the admin's preview too.
+
+  Captions are set with textContent and every image URL is checked to be a
+  Firebase Storage download URL before use.
+*/
+---
+
+<BaseLayout title="Album" description="A photo album from Vokkaliga Mahajana Sangam North America.">
+  <article class="section">
+    <div class="container" data-album>
+      <p class="back"><a href="/media/">&larr; All albums</a></p>
+
+      <div data-state="loading"><p class="muted">Loading album…</p></div>
+
+      <div data-state="missing" hidden>
+        <h1>Album not found</h1>
+        <p class="lead">This album may have been removed, or the link is incomplete. <a href="/media/">See all albums</a>.</p>
+      </div>
+
+      <div data-state="ok" hidden>
+        <p class="notice" data-notice hidden>
+          Draft preview. Only administrators can see this album until it is published.
+        </p>
+        <header class="head">
+          <p class="kicker" data-kicker></p>
+          <h1 data-title></h1>
+          <p class="lead measure" data-summary></p>
+          <p class="where" data-where></p>
+        </header>
+
+        <ul class="photos" data-photos></ul>
+        <p class="none" data-none hidden>Photographs for this album are still being collected.</p>
+
+        <p class="ask">
+          Have photographs from this event? <a data-ask href="/contact/">Send them to us</a>.
+        </p>
+      </div>
+    </div>
+  </article>
+
+  <dialog class="viewer" data-viewer aria-label="Photo viewer">
+    <figure>
+      <img data-viewer-img alt="" />
+      <figcaption data-viewer-cap></figcaption>
+    </figure>
+    <div class="viewer__nav">
+      <button type="button" data-prev aria-label="Previous photo">‹</button>
+      <span data-viewer-count></span>
+      <button type="button" data-next aria-label="Next photo">›</button>
+      <button type="button" data-close aria-label="Close">✕</button>
+    </div>
+  </dialog>
+</BaseLayout>
+
+<script>
+  import { fetchAlbum, formatDay, dateFromInput, type Photo } from '../../lib/media';
+
+  const root = document.querySelector<HTMLElement>('[data-album]')!;
+  const q = <T extends HTMLElement = HTMLElement>(sel: string, scope: ParentNode = document) =>
+    scope.querySelector<T>(sel)!;
+
+  function show(state: 'loading' | 'missing' | 'ok') {
+    root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => (el.hidden = el.dataset.state !== state));
+  }
+
+  // ------------------------------------------------------------ viewer
+  const viewer = q<HTMLDialogElement>('[data-viewer]');
+  const vImg = q<HTMLImageElement>('[data-viewer-img]');
+  let list: Photo[] = [];
+  let index = 0;
+
+  function open(i: number) {
+    index = (i + list.length) % list.length;
+    const p = list[index];
+    vImg.src = p.url;
+    vImg.alt = p.caption ?? '';
+    q('[data-viewer-cap]').textContent = p.caption ?? '';
+    q('[data-viewer-count]').textContent = `${index + 1} / ${list.length}`;
+    if (!viewer.open) viewer.showModal();
+  }
+
+  q('[data-prev]').addEventListener('click', () => open(index - 1));
+  q('[data-next]').addEventListener('click', () => open(index + 1));
+  q('[data-close]').addEventListener('click', () => viewer.close());
+  viewer.addEventListener('click', (e) => e.target === viewer && viewer.close());
+  viewer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') open(index - 1);
+    if (e.key === 'ArrowRight') open(index + 1);
+  });
+
+  // ------------------------------------------------------------ album
+  async function load() {
+    const id = new URLSearchParams(location.search).get('id');
+    if (!id || id.length > 200) return show('missing');
+    const result = await fetchAlbum(id);
+    if (!result) return show('missing');
+    const { album, photos } = result;
+    list = photos;
+
+    document.title = `${album.title} — VMSNA`;
+    q('[data-title]', root).textContent = album.title;
+    q('[data-kicker]', root).textContent = `${album.chapter} · ${formatDay(dateFromInput(album.date))}`;
+    q('[data-summary]', root).textContent = album.summary;
+    q('[data-where]', root).textContent = album.location;
+    q('[data-notice]', root).hidden = album.status !== 'draft';
+    q<HTMLAnchorElement>('[data-ask]', root).href = `/contact/?subject=${encodeURIComponent('Photographs: ' + album.title)}`;
+
+    const ul = q('[data-photos]', root);
+    q('[data-none]', root).hidden = photos.length > 0;
+    ul.replaceChildren(
+      ...photos.map((p, i) => {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'photo';
+        button.setAttribute('aria-label', p.caption ? `Open photo: ${p.caption}` : `Open photo ${i + 1}`);
+        const img = document.createElement('img');
+        img.src = p.thumbUrl;
+        img.alt = p.caption ?? '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.width = 640;
+        img.height = Math.round((640 * p.height) / p.width);
+        button.append(img);
+        button.addEventListener('click', () => open(i));
+        li.append(button);
+        if (p.caption) {
+          const cap = document.createElement('p');
+          cap.className = 'cap';
+          cap.textContent = p.caption;
+          li.append(cap);
+        }
+        // Copy this page's style scope onto the built nodes.
+        for (const a of ul.attributes) {
+          if (a.name.startsWith('data-astro-cid-')) {
+            [li, button, img].forEach((n) => n.setAttribute(a.name, a.value));
+          }
+        }
+        return li;
+      }),
+    );
+    show('ok');
+  }
+
+  load().catch(() => show('missing'));
+</script>
+
+<style>
+  .back { font-size: var(--t-sm); margin-bottom: var(--s-5); }
+  .muted { color: var(--text-muted); }
+
+  .notice {
+    border: 1px dashed var(--line-strong);
+    background: var(--surface-sunk);
+    border-radius: var(--radius);
+    padding: var(--s-4);
+    font-size: var(--t-sm);
+    margin-bottom: var(--s-5);
+  }
+
+  .head h1 { margin-block: var(--s-3) var(--s-4); }
+
+  .where {
+    margin-top: var(--s-3);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .photos {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-6) 0 0;
+    display: grid;
+    gap: var(--s-4);
+    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  }
+
+  .photos :global(.photo) {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+  }
+
+  .photos :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--radius);
+    background: var(--surface-sunk);
+  }
+
+  .photos :global(.photo:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: var(--radius);
+  }
+
+  .photos :global(.cap) {
+    margin-top: var(--s-2);
+    font-size: var(--t-xs);
+    color: var(--text-muted);
+  }
+
+  .none,
+  .ask {
+    margin-top: var(--s-6);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .viewer {
+    max-width: min(96vw, 80rem);
+    max-height: 96vh;
+    padding: var(--s-3);
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--soil);
+    color: var(--text-on-dark);
+  }
+
+  .viewer::backdrop {
+    background: rgb(20 14 9 / 85%);
+  }
+
+  .viewer figure {
+    margin: 0;
+  }
+
+  .viewer img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(96vh - 7rem);
+    margin-inline: auto;
+    border-radius: var(--radius);
+  }
+
+  .viewer figcaption {
+    margin-top: var(--s-2);
+    font-size: var(--t-sm);
+    text-align: center;
+    color: var(--text-on-dark-muted);
+    min-height: 1.4em;
+  }
+
+  .viewer__nav {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--s-4);
+    margin-top: var(--s-2);
+    font-size: var(--t-sm);
+  }
+
+  .viewer__nav button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    border: 1px solid #56452f;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-on-dark);
+    font-size: var(--t-lg);
+    cursor: pointer;
+  }
+
+  .viewer__nav button:focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: 2px;
+  }
+</style>
