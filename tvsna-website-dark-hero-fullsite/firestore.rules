@@ -182,6 +182,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // One entry per receipted donation payment, so a donor is never emailed
+    // twice for the same gift. Function-written only.
+    match /donationReceipts/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Webhook idempotency ledger and its failure log. No client has any
     // business reading or writing either.
     match /stripeEvents/{docId} {
