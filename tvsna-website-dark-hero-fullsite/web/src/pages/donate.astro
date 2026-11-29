@@ -2,6 +2,13 @@
 import PageLayout from '../layouts/PageLayout.astro';
 
 const presets = [25, 50, 100, 250];
+
+/*
+  The EIN is shown only once it is configured (PUBLIC_ORG_EIN at build time,
+  and ORG_EIN on the functions side for receipts). Until then the line is
+  left out rather than displaying a placeholder to donors.
+*/
+const ein = (import.meta.env.PUBLIC_ORG_EIN ?? '').trim();
 ---
 
 <PageLayout
@@ -67,12 +74,12 @@ const presets = [25, 50, 100, 250];
           <p class="note">
             VMSNA is a registered 501(c)(3) non-profit. Donations from US
             taxpayers are tax-deductible to the extent allowed by law. You will
-            receive a receipt by email, and a consolidated statement each
-            January.
+            receive an emailed receipt for every gift, including each month of
+            a monthly gift.
           </p>
           <p class="note">
-            <strong>EIN:</strong> <span class="todo">to be added</span> · No goods
-            or services are provided in exchange for a donation.
+            {ein && <><strong>EIN:</strong> {ein} · </>}No goods or services are
+            provided in exchange for a donation.
           </p>
         </section>
 
@@ -117,7 +124,29 @@ const presets = [25, 50, 100, 250];
   custom.addEventListener('input', () => {
     selected = null;
     document.querySelectorAll('.amount').forEach((b) => b.classList.remove('amount--on'));
+    label();
   });
+
+  /* The button says exactly what will happen: "Donate $50 a month". */
+  function label() {
+    if (submit.disabled) return;
+    const dollars = selected ?? Number(custom.value);
+    const monthly =
+      (document.querySelector('input[name="freq"]:checked') as HTMLInputElement)?.value === 'monthly';
+    const money = dollars >= 5
+      ? new Intl.NumberFormat('en-US', {
+          style: 'currency',
+          currency: currency.value.toUpperCase(),
+          minimumFractionDigits: Number.isInteger(dollars) ? 0 : 2,
+          maximumFractionDigits: 2,
+        }).format(dollars)
+      : '';
+    submit.textContent = money ? `Donate ${money}${monthly ? ' a month' : ''}` : 'Continue to payment';
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.amount').forEach((b) => b.addEventListener('click', label));
+  document.querySelectorAll<HTMLInputElement>('input[name="freq"]').forEach((r) => r.addEventListener('change', label));
+  currency.addEventListener('change', label);
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -153,7 +182,7 @@ const presets = [25, 50, 100, 250];
     } catch (error) {
       say('error', readableError(error));
       submit.disabled = false;
-      submit.textContent = 'Continue to payment';
+      label();
     }
   });
 
@@ -265,9 +294,14 @@ const presets = [25, 50, 100, 250];
 
   .custom input {
     flex: 1;
+    min-width: 0;
   }
 
+  /* The shared .field select rule is width: 100%, which squeezed the amount
+     box to nothing beside it. */
   .custom select {
+    flex: none;
+    width: auto;
     padding: var(--s-3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
@@ -290,9 +324,4 @@ const presets = [25, 50, 100, 250];
     font-size: var(--t-sm);
   }
 
-  .todo {
-    background: #f6e9cf;
-    border-radius: 3px;
-    padding: 1px 6px;
-  }
 </style>

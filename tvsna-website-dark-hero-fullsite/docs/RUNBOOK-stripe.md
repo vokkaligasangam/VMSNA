@@ -64,6 +64,17 @@ STRIPE_PRICE_LIFE_USD=price_...
 STRIPE_PRICE_LIFE_CAD=price_...
 STRIPE_PRICE_LIFE_INR=price_...
 SITE_ORIGIN=https://vmsna.org
+# Donation receipts (functions/src/stripe/donations.ts):
+ORG_LEGAL_NAME=Vokkaliga Mahajana Sangam North America Incorporated
+# Leave ORG_EIN unset until the IRS determination letter is in hand. While it
+# is unset, receipts omit the EIN and the 501(c)(3) deductibility sentence.
+ORG_EIN=
+```
+
+The donate page shows the EIN from `web/.env` the same way:
+
+```
+PUBLIC_ORG_EIN=
 ```
 
 A missing price fails with a clear message naming the tier and currency rather
@@ -96,6 +107,37 @@ whole lifecycle with `stripe trigger`:
 | `customer.subscription.deleted` | state becomes `grace`, `graceEndsAt` 30 days out — access retained |
 | `charge.refunded` | recorded in `payments`, membership unchanged, warning logged |
 
+Before any of the manual steps, run the automated webhook tests. They need
+no keys, no emulator and no network:
+
+```bash
+npm --prefix functions test
+```
+
+### Donations, end to end in test mode
+
+This is the pre-launch acceptance test for the Donate page. Run it against
+the deployed **test-mode** site (or the emulator with `stripe listen`), with
+real email delivery on, using Stripe's published test cards — never a real
+card. Expiry any future date, any CVC, any ZIP.
+
+| # | Do this on /donate/ | Card / method | Expected |
+| --- | --- | --- | --- |
+| D1 | $25 one time, USD, signed out | `4242 4242 4242 4242` | Lands on /donate/thank-you/. `donations/{cs_…}` has `status: paid`, `uid: null`, `receiptStatus: sent`. One receipt email: amount, date, receipt number = `pi_…`, "No goods or services". |
+| D2 | $50 monthly, USD, **signed in as an approved member** | `4242 4242 4242 4242` | One receipt ("Monthly gift"). `donations/{cs_…}` is the pledge, `status: active`; `donations/{in_…}` is month one, `status: paid`. **The member's `membership` map and `stripeCustomerId` are unchanged.** |
+| D3 | Cancel D2's subscription in the Stripe dashboard | — | Pledge becomes `status: cancelled`. **Membership still unchanged — no grace period.** |
+| D4 | $100 one time, CAD | `4242 4242 4242 4242` | Receipt shows CA$100.00. |
+| D5 | Any amount | `4000 0000 0000 0002` (declined) | Stripe shows the decline; no `donations` record, no email. |
+| D6 | Any amount | `4000 0025 0000 3155` (3-D Secure) | Complete the challenge → as D1. Fail it → as D5. |
+| D7 | Click back on Stripe Checkout | — | Returns to /donate/?cancelled=1 with "No payment was taken". |
+| D8 | Refund D1 in the dashboard | — | `donations/{cs_…}` becomes `status: refunded`. No email. |
+| D9 | Resend D1's `checkout.session.completed` from the dashboard (Developers → Events → Resend) | — | Logged as a duplicate. **No second receipt.** |
+| D10 | Advance a test clock one month on D2's customer | — | A second invoice is paid and a second receipt arrives. |
+
+Delayed methods (US bank debit) are only offered if enabled in the dashboard.
+If you enable them, also check that the receipt arrives only when
+`checkout.session.async_payment_succeeded` fires, not at checkout.
+
 Then the two that are easy to get wrong and are the reason the ledger exists:
 
 - **Replay a delivery** from the Stripe CLI. The second one must be
@@ -114,8 +156,14 @@ Use the organisation's own domain, not the `cloudfunctions.net` URL: the
 Hosting rewrite keeps it stable across a region change or a function rename.
 
 Subscribe to: `checkout.session.completed`,
+`checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`,
 `customer.subscription.created|updated|deleted`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded`.
+
+Donors are receipted by VMSNA's own email. To avoid a second, differently
+worded receipt, leave Stripe's "Successful payments" customer email **off**
+(Settings → Business → Customer emails).
 
 ## 6. Deploy and take one real payment
 

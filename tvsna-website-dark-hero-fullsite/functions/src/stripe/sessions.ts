@@ -186,11 +186,21 @@ export const createDonationSession = onCall(
       },
     };
 
+    // Tag every object Stripe creates for this gift as a donation, so the
+    // webhook can never mistake it for a membership (see stripe/donations.ts).
+    const tag = { kind: "donation", uid: uid ?? "anonymous" };
+
     const session = await stripe().checkout.sessions.create({
       mode: recurring ? "subscription" : "payment",
       line_items: [lineItem],
-      metadata: { kind: "donation", uid: uid ?? "anonymous" },
-      ...(recurring ? { subscription_data: { metadata: { kind: "donation", uid: uid ?? "anonymous" } } } : {}),
+      metadata: tag,
+      ...(recurring
+        ? { subscription_data: { metadata: tag, description: "Monthly donation to VMSNA" } }
+        : {
+            // The pay button reads "Donate" rather than "Pay".
+            submit_type: "donate" as const,
+            payment_intent_data: { metadata: tag, description: "Donation to VMSNA" },
+          }),
       ...(request.auth?.token.email ? { customer_email: String(request.auth.token.email) } : {}),
       success_url: `${siteOrigin()}/donate/thank-you/?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${siteOrigin()}/donate/?cancelled=1`,

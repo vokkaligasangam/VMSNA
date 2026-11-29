@@ -25,6 +25,14 @@ import * as admin from "firebase-admin";
 import type Stripe from "stripe";
 import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripe, siteOrigin } from "./config.js";
 import { layout, send, detailTable } from "../lib/mailer.js";
+import {
+  isDonation,
+  isDonationInvoice,
+  handleDonationSession,
+  handleDonationInvoice,
+  handleDonationSubscription,
+  markDonationRefund,
+} from "./donations.js";
 
 const GRACE_DAYS = 30;
 
@@ -87,10 +95,19 @@ async function applyMembership(
 
 async function handle(event: Stripe.Event): Promise<void> {
   switch (event.type) {
+    case "checkout.session.async_payment_succeeded":
+    case "checkout.session.async_payment_failed": {
+      // Delayed payment methods (e.g. US bank debit) settle days later.
+      // Memberships are not sold with them, so only donations arrive here.
+      const session = event.data.object as Stripe.Checkout.Session;
+      if (isDonation(session)) await handleDonationSession(session, event.type, event.created);
+      return;
+    }
+
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
-      if (session.metadata?.kind === "donation") {
-        await recordDonation(session);
+      if (isDonation(session)) {
+        await handleDonationSession(session, event.type, event.created);
         return;
       }
       const uid = session.client_reference_id ?? session.metadata?.uid ?? null;
@@ -119,6 +136,12 @@ async function handle(event: Stripe.Event): Promise<void> {
     case "customer.subscription.created":
     case "customer.subscription.updated": {
       const sub = event.data.object as Stripe.Subscription;
+      // A monthly donation is not a membership. Without this, a member's
+      // monthly gift rewrote their membership state.
+      if (isDonation(sub)) {
+        await handleDonationSubscription(sub);
+        return;
+      }
       const uid = sub.metadata?.uid ?? null;
       const customerId = typeof sub.customer === "string" ? sub.customer : null;
       const item = sub.items?.data?.[0];
@@ -145,6 +168,11 @@ async function handle(event: Stripe.Event): Promise<void> {
 
     case "customer.subscription.deleted": {
       const sub = event.data.object as Stripe.Subscription;
+      // Stopping a monthly gift must never put a membership into grace.
+      if (isDonation(sub)) {
+        await handleDonationSubscription(sub);
+        return;
+      }
       // Grace rather than immediate revocation. Grace absorbs our own
       // infrastructure failures as much as the member's payment ones, and
       // access is never withdrawn on the strength of a single event.
@@ -158,6 +186,10 @@ async function handle(event: Stripe.Event): Promise<void> {
 
     case "invoice.paid": {
       const invoice = event.data.object as Stripe.Invoice;
+      if (isDonationInvoice(invoice)) {
+        await handleDonationInvoice(invoice, event.created);
+        return;
+      }
       const customerId = typeof invoice.customer === "string" ? invoice.customer : null;
       const line = invoice.lines?.data?.[0];
       const periodEnd = line?.period?.end;
@@ -207,6 +239,11 @@ async function handle(event: Stripe.Event): Promise<void> {
 
     case "invoice.payment_failed": {
       const invoice = event.data.object as Stripe.Invoice;
+      // Stripe's own dunning emails handle a failed monthly gift.
+      if (isDonationInvoice(invoice)) {
+        logger.warn(`Monthly donation payment failed: invoice ${invoice.id}`);
+        return;
+      }
       // Access is retained. Stripe's own retry schedule and dunning emails do
       // the recovery; revoking on the first failure would punish an expired
       // card.
@@ -218,6 +255,7 @@ async function handle(event: Stripe.Event): Promise<void> {
 
     case "charge.refunded": {
       const charge = event.data.object as Stripe.Charge;
+      if (await markDonationRefund(charge)) return;
       await admin.firestore().collection("payments").doc(charge.id).set(
         {
           kind: "refund",
@@ -237,23 +275,6 @@ async function handle(event: Stripe.Event): Promise<void> {
     default:
       logger.debug(`Unhandled Stripe event type ${event.type}`);
   }
-}
-
-async function recordDonation(session: Stripe.Checkout.Session): Promise<void> {
-  await admin
-    .firestore()
-    .collection("donations")
-    .doc(session.id)
-    .set({
-      uid: session.metadata?.uid === "anonymous" ? null : (session.metadata?.uid ?? null),
-      amount: session.amount_total,
-      currency: session.currency,
-      recurring: session.mode === "subscription",
-      email: session.customer_details?.email ?? null,
-      name: session.customer_details?.name ?? null,
-      created: admin.firestore.FieldValue.serverTimestamp(),
-    });
-  logger.info(`Donation recorded: ${session.id}`);
 }
 
 export const stripeWebhook = onRequest(

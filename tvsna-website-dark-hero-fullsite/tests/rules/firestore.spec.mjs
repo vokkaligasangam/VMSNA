@@ -389,6 +389,16 @@ describe('collections with no client access', () => {
     await assertFails(getDoc(doc(asMember('bob', 'bob@example.com'), 'members/bob')));
   });
 
+  it('keeps donations and their receipt ledger admin-read, function-write', async () => {
+    const member = asMember('bob', 'bob@example.com');
+    await assertFails(getDoc(doc(member, 'donations/d1')));
+    await assertFails(setDoc(doc(member, 'donations/d1'), { amount: 100 }));
+    await assertFails(getDoc(doc(member, 'donationReceipts/pi_1')));
+    await assertFails(setDoc(doc(asAnon(), 'donationReceipts/pi_1'), { claimedAt: 1 }));
+    await assertFails(setDoc(doc(asMember('admin1', ADMIN), 'donationReceipts/pi_1'), { claimedAt: 1 }));
+    await assertSucceeds(getDoc(doc(asMember('admin1', ADMIN), 'donationReceipts/pi_1')));
+  });
+
   it('refuses anything outside the declared collections', async () => {
     const db = asMember('bob', 'bob@example.com');
     await assertFails(getDoc(doc(db, 'somethingElse/x')));
