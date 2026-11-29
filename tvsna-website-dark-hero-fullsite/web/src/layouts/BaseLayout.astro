@@ -10,6 +10,7 @@ import '../styles/base.css';
 import SiteHeader from '../components/layout/SiteHeader.astro';
 import SiteFooter from '../components/layout/SiteFooter.astro';
 import AuthBoot from '../components/gate/AuthBoot.astro';
+import BetaFeedback from '../components/beta/BetaFeedback.astro';
 import { site } from '../config/site';
 
 interface Props {
@@ -30,6 +31,9 @@ const {
 /** Preview-channel builds (npm run deploy:preview) must never be indexed. */
 const isPreviewBuild = import.meta.env.PUBLIC_DEPLOY_ENV === 'preview';
 const robotsNoindex = noindex || isPreviewBuild;
+
+/* The beta feedback tab: preview builds and local dev only, never on admin pages. */
+const showBetaFeedback = (isPreviewBuild || import.meta.env.DEV) && !Astro.url.pathname.startsWith('/admin');
 
 const pageTitle = suffix ? `${title} — ${site.name}` : title;
 const canonical = new URL(Astro.url.pathname, Astro.site ?? site.url).href;
@@ -79,5 +83,6 @@ const orgJsonLd = {
       <slot />
     </main>
     <SiteFooter />
+    {showBetaFeedback && <BetaFeedback />}
   </body>
 </html>

@@ -5,7 +5,7 @@ import sitemap from '@astrojs/sitemap';
  * Routes that carry <meta name="robots" content="noindex">, kept out of the
  * sitemap. The admin arm matches the whole subtree, not just /admin/ itself.
  */
-const NOINDEX = /\/(login|account|join\/submitted)\/?$|\/admin(\/|$)/;
+const NOINDEX = /\/(login|account|beta|join\/submitted)\/?$|\/admin(\/|$)/;
 
 export default defineConfig({
   site: 'https://vmsna.org',
