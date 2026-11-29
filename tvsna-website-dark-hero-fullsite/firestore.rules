@@ -257,6 +257,55 @@ service cloud.firestore {
              && request.resource.data.keys().size() <= 8;
     }
 
+    // Events managed from /admin/events/. Git-authored events in
+    // web/src/content/events are unaffected; the public pages merge both.
+    //
+    // The public may read published and cancelled events (a cancelled event
+    // stays visible, marked as cancelled, so people who planned to attend are
+    // told). Drafts are admin-only, so a public query MUST filter on status or
+    // the rules will refuse it.
+    //
+    // An event that is not happening is cancelled, not deleted, which keeps a
+    // record and tells the public. Only a draft may be deleted, so removing an
+    // event that went out takes two deliberate steps (unpublish, then delete).
+    match /events/{eventId} {
+      allow read: if resource.data.status in ['published', 'cancelled'] || isAdmin();
+
+      allow create: if isAdmin()
+                    && validEvent()
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.createdAt == request.time;
+
+      allow update: if isAdmin()
+                    && validEvent()
+                    && request.resource.data.createdBy == resource.data.createdBy
+                    && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isAdmin() && resource.data.status == 'draft';
+    }
+
+    function validEvent() {
+      let e = request.resource.data;
+      return e.keys().hasAll(['title', 'start', 'location', 'description', 'chapter', 'status',
+                              'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+             && e.keys().hasOnly(['title', 'start', 'end', 'time', 'location', 'description',
+                                  'chapter', 'registrationUrl', 'status',
+                                  'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+             && e.title is string && e.title.size() > 0 && e.title.size() <= 140
+             && e.location is string && e.location.size() > 0 && e.location.size() <= 140
+             && e.description is string && e.description.size() > 0 && e.description.size() <= 5000
+             && e.chapter is string && e.chapter.size() > 0 && e.chapter.size() <= 60
+             && e.status in ['draft', 'published', 'cancelled']
+             && e.start is timestamp
+             && (!('end' in e) || (e.end is timestamp && e.end >= e.start))
+             && (!('time' in e) || (e.time is string && e.time.size() <= 80))
+             && (!('registrationUrl' in e) || (e.registrationUrl is string
+                                               && e.registrationUrl.size() <= 500
+                                               && e.registrationUrl.matches('^https://.+')))
+             && e.updatedBy == request.auth.uid
+             && e.updatedAt == request.time;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
