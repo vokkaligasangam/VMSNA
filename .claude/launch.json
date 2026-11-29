@@ -12,36 +12,6 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "preview", "--prefix", "tvsna-website-dark-hero-fullsite/web", "--", "--port", "4330"],
       "port": 4330
-    },
-    {
-      "name": "vmsna-events-preview",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview", "--prefix", "../VMSNA-event-management/tvsna-website-dark-hero-fullsite/web", "--", "--port", "4331"],
-      "port": 4331
-    },
-    {
-      "name": "vmsna-media-preview",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview", "--prefix", "../VMSNA-media-uploads/tvsna-website-dark-hero-fullsite/web", "--", "--port", "4332"],
-      "port": 4332
-    },
-    {
-      "name": "vmsna-event-albums-preview",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview", "--prefix", "../VMSNA-event-albums/tvsna-website-dark-hero-fullsite/web", "--", "--port", "4333"],
-      "port": 4333
-    },
-    {
-      "name": "vmsna-membership-preview",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview", "--prefix", "../VMSNA-membership/tvsna-website-dark-hero-fullsite/web", "--", "--port", "4334"],
-      "port": 4334
-    },
-    {
-      "name": "vmsna-donations-preview",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview", "--prefix", "../VMSNA-donations/tvsna-website-dark-hero-fullsite/web", "--", "--port", "4335"],
-      "port": 4335
     }
   ]
 }
