@@ -272,6 +272,141 @@ service cloud.firestore {
              && request.resource.data.keys().size() <= 8;
     }
 
+    // Photo albums managed from /admin/media/. Images live in Firebase
+    // Storage (storage.rules); these documents hold the metadata and the
+    // download URLs. Git-authored albums in web/src/content/albums are
+    // unaffected; the Media pages merge both.
+    //
+    // A draft album and its photos are admin-only. Public queries MUST filter
+    // on status or the rules refuse them.
+    function albumPublished(albumId) {
+      return get(/databases/$(database)/documents/albums/$(albumId)).data.status == 'published';
+    }
+
+    match /albums/{albumId} {
+      allow read: if resource.data.status == 'published' || isAdmin();
+
+      allow create: if isAdmin()
+                    && validAlbum()
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.createdAt == request.time;
+
+      allow update: if isAdmin()
+                    && validAlbum()
+                    && request.resource.data.createdBy == resource.data.createdBy
+                    && request.resource.data.createdAt == resource.data.createdAt;
+
+      // Only a draft may be deleted, so taking down a public album is a
+      // deliberate two-step (unpublish, then delete). The client removes the
+      // photos and their files first; Firestore does not cascade.
+      allow delete: if isAdmin() && resource.data.status == 'draft';
+
+      match /photos/{photoId} {
+        allow read: if isAdmin() || albumPublished(albumId);
+        allow create: if isAdmin()
+                      && validPhoto()
+                      && request.resource.data.uploadedBy == request.auth.uid
+                      && request.resource.data.uploadedAt == request.time;
+        // Caption and order only; a photo's files never change in place.
+        allow update: if isAdmin()
+                      && validPhoto()
+                      && onlyChanged(['caption', 'order']);
+        allow delete: if isAdmin();
+      }
+    }
+
+    function validAlbum() {
+      let a = request.resource.data;
+      return a.keys().hasAll(['title', 'date', 'location', 'chapter', 'summary', 'status', 'photoCount',
+                              'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+             && a.keys().hasOnly(['title', 'date', 'location', 'chapter', 'summary', 'status',
+                                  'photoCount', 'coverUrl',
+                                  'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+             && a.title is string && a.title.size() > 0 && a.title.size() <= 140
+             && a.location is string && a.location.size() > 0 && a.location.size() <= 140
+             && a.chapter is string && a.chapter.size() > 0 && a.chapter.size() <= 60
+             && a.summary is string && a.summary.size() <= 280
+             && a.status in ['draft', 'published']
+             && a.date is timestamp
+             && a.photoCount is int && a.photoCount >= 0
+             && (!('coverUrl' in a) || (a.coverUrl is string && a.coverUrl.size() <= 1000
+                                        && a.coverUrl.matches('^https://firebasestorage[.]googleapis[.]com/.+')))
+             && a.updatedBy == request.auth.uid
+             && a.updatedAt == request.time;
+    }
+
+    function validPhoto() {
+      let p = request.resource.data;
+      return p.keys().hasAll(['path', 'thumbPath', 'url', 'thumbUrl', 'width', 'height', 'order',
+                              'uploadedBy', 'uploadedAt'])
+             && p.keys().hasOnly(['path', 'thumbPath', 'url', 'thumbUrl', 'width', 'height', 'order',
+                                  'caption', 'uploadedBy', 'uploadedAt'])
+             // Files may only be referenced from the album tree in Storage.
+             && p.path is string && p.path.matches('^albums/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/full[.]jpg$')
+             && p.thumbPath is string && p.thumbPath.matches('^albums/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/thumb[.]jpg$')
+             && p.url is string && p.url.size() <= 1000
+             && p.url.matches('^https://firebasestorage[.]googleapis[.]com/.+')
+             && p.thumbUrl is string && p.thumbUrl.size() <= 1000
+             && p.thumbUrl.matches('^https://firebasestorage[.]googleapis[.]com/.+')
+             && p.width is int && p.width > 0 && p.width <= 4096
+             && p.height is int && p.height > 0 && p.height <= 4096
+             && p.order is number
+             && (!('caption' in p) || (p.caption is string && p.caption.size() <= 160))
+             && p.uploadedBy is string;
+    }
+
+    // Events managed from /admin/events/. Git-authored events in
+    // web/src/content/events are unaffected; the public pages merge both.
+    //
+    // The public may read published and cancelled events (a cancelled event
+    // stays visible, marked as cancelled, so people who planned to attend are
+    // told). Drafts are admin-only, so a public query MUST filter on status or
+    // the rules will refuse it.
+    //
+    // An event that is not happening is cancelled, not deleted, which keeps a
+    // record and tells the public. Only a draft may be deleted, so removing an
+    // event that went out takes two deliberate steps (unpublish, then delete).
+    match /events/{eventId} {
+      allow read: if resource.data.status in ['published', 'cancelled'] || isAdmin();
+
+      allow create: if isAdmin()
+                    && validEvent()
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.createdAt == request.time;
+
+      allow update: if isAdmin()
+                    && validEvent()
+                    && request.resource.data.createdBy == resource.data.createdBy
+                    && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isAdmin() && resource.data.status == 'draft';
+    }
+
+    function validEvent() {
+      let e = request.resource.data;
+      return e.keys().hasAll(['title', 'start', 'location', 'description', 'chapter', 'status',
+                              'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+             && e.keys().hasOnly(['title', 'start', 'end', 'time', 'location', 'description',
+                                  'chapter', 'registrationUrl', 'albumId', 'status',
+                                  'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+             && e.title is string && e.title.size() > 0 && e.title.size() <= 140
+             && e.location is string && e.location.size() > 0 && e.location.size() <= 140
+             && e.description is string && e.description.size() > 0 && e.description.size() <= 5000
+             && e.chapter is string && e.chapter.size() > 0 && e.chapter.size() <= 60
+             && e.status in ['draft', 'published', 'cancelled']
+             && e.start is timestamp
+             && (!('end' in e) || (e.end is timestamp && e.end >= e.start))
+             && (!('time' in e) || (e.time is string && e.time.size() <= 80))
+             && (!('registrationUrl' in e) || (e.registrationUrl is string
+                                               && e.registrationUrl.size() <= 500
+                                               && e.registrationUrl.matches('^https://.+')))
+             // The recap album (match /albums). Only the id is stored; the
+             // album's own rules decide whether the public can see it.
+             && (!('albumId' in e) || (e.albumId is string && e.albumId.matches('^[A-Za-z0-9_-]{1,64}$')))
+             && e.updatedBy == request.auth.uid
+             && e.updatedAt == request.time;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

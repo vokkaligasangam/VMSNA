@@ -1,0 +1,80 @@
+---
+/*
+  The recap photo strip on an event page: the first few photos of the event's
+  album and a link to the whole album.
+
+  Rendered empty and hidden. It fills itself in the browser, and only when
+  the album is published, so a draft album never appears on a public event
+  page — not even for an administrator, who would otherwise take it for live.
+
+  Pass `albumId` when it is known at build time (Markdown events). Pages that
+  learn the id in the browser (Firestore events) render this without one and
+  call mountRecapAlbum() from lib/recapAlbum.ts themselves.
+*/
+interface Props {
+  albumId?: string;
+}
+const { albumId } = Astro.props;
+---
+
+<section class="recap" data-recap-album data-album-id={albumId} hidden aria-labelledby="recap-h">
+  <h2 id="recap-h">Photographs</h2>
+  <ul class="recap__grid" data-recap-grid></ul>
+  <p class="recap__more"><a data-recap-link href="/media/">See the album</a></p>
+</section>
+
+<script>
+  import { mountRecapAlbum } from '../../lib/recapAlbum';
+
+  document.querySelectorAll<HTMLElement>('[data-recap-album][data-album-id]').forEach((el) => {
+    mountRecapAlbum(el, el.dataset.albumId!);
+  });
+</script>
+
+<style>
+  .recap {
+    margin-top: var(--s-7);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
+  }
+
+  .recap[hidden] {
+    display: none;
+  }
+
+  .recap h2 {
+    font-size: var(--t-xl);
+  }
+
+  .recap__grid {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-4) 0 0;
+    display: grid;
+    gap: var(--s-3);
+    grid-template-columns: repeat(auto-fill, minmax(min(9rem, 45%), 1fr));
+  }
+
+  .recap__grid :global(a) {
+    display: block;
+  }
+
+  .recap__grid :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius);
+    background: var(--surface-sunk);
+  }
+
+  .recap__grid :global(a:hover img) {
+    opacity: 0.9;
+  }
+
+  .recap__more {
+    margin-top: var(--s-4);
+    font-size: var(--t-sm);
+  }
+</style>

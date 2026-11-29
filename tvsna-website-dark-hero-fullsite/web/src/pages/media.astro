@@ -1,13 +1,36 @@
 ---
 import { getCollection } from 'astro:content';
-import { Image } from 'astro:assets';
+import { Image, getImage } from 'astro:assets';
 import PageLayout from '../layouts/PageLayout.astro';
+import type { FeedAlbum } from '../lib/media';
 
+/*
+  Two sources: Markdown albums in src/content/albums (rendered here at build
+  time, with optimised images) and albums managed from /admin/media/
+  (Firestore + Firebase Storage). The script below fetches the published
+  Firestore albums and, if there are any, re-renders the grid from both. If
+  the fetch fails, the build-time grid stays as it is.
+*/
 const albums = (await getCollection('albums'))
   .filter((a) => !a.data.draft)
   .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
 
 const publicAlbums = albums;
+
+const staticAlbums: FeedAlbum[] = await Promise.all(
+  albums.map(async (a) => ({
+    id: a.id,
+    href: `/media/${a.id}/`,
+    title: a.data.title,
+    date: a.data.date,
+    location: a.data.location,
+    chapter: a.data.chapter,
+    summary: a.data.summary,
+    photoCount: a.data.photos.length,
+    coverUrl: a.data.cover ? (await getImage({ src: a.data.cover, width: 800 })).src : undefined,
+    source: 'content' as const,
+  })),
+);
 
 const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 ---
@@ -19,6 +42,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
 >
   <section class="section">
     <div class="container">
+      <div data-albums-feed>
       {
         publicAlbums.length > 0 ? (
           <ul class="albums">
@@ -60,7 +84,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
           </div>
         )
       }
-
+      </div>
 
       <section class="other">
         <h2>Publications</h2>
@@ -71,7 +95,52 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
       </section>
     </div>
   </section>
+
+  <script
+    is:inline
+    type="application/json"
+    id="static-albums"
+    set:html={JSON.stringify(staticAlbums).replace(/</g, '\\u003c')}
+  />
 </PageLayout>
+
+<script>
+  import { fetchPublicAlbums, reviveStaticAlbums, formatMonth, makeH, type FeedAlbum } from '../lib/media';
+
+  const feed = document.querySelector<HTMLElement>('[data-albums-feed]')!;
+
+  async function merge() {
+    const remote = await fetchPublicAlbums();
+    if (remote.length === 0) return; // the build-time grid is already complete
+
+    const all = [...reviveStaticAlbums(document.getElementById('static-albums')!.textContent!), ...remote].sort(
+      (a, b) => b.date.getTime() - a.date.getTime(),
+    );
+    const h = makeH(feed);
+
+    const card = (a: FeedAlbum) =>
+      h('li', { class: 'album' },
+        h('a', { href: a.href },
+          h('div', { class: 'album__cover' },
+            a.coverUrl
+              ? h('img', { src: a.coverUrl, alt: '', loading: 'lazy', decoding: 'async' })
+              : h('span', { class: 'album__placeholder', 'aria-hidden': 'true' }),
+          ),
+          h('h2', { text: a.title }),
+          h('p', { class: 'album__meta', text: `${formatMonth(a.date)} · ${a.location}` }),
+          a.summary ? h('p', { class: 'album__summary', text: a.summary }) : null,
+          h('p', {
+            class: 'album__count',
+            text: `${a.photoCount} ${a.photoCount === 1 ? 'photograph' : 'photographs'}`,
+          }),
+        ),
+      );
+
+    feed.replaceChildren(h('ul', { class: 'albums' }, ...all.map(card)));
+  }
+
+  merge().catch((error) => console.warn('Could not load albums from Firestore', error));
+</script>
 
 
 <style>
@@ -81,7 +150,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
     margin: 0;
     display: grid;
     gap: var(--s-5);
-    grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
   }
 
   .album a {

@@ -5,8 +5,9 @@
 // can read" directly above a rule granting read access to every signed-in user.
 //
 // Run with:  npm --prefix tests/rules install
-//            firebase emulators:exec --only firestore "node --test tests/rules"
-// Requires Java 11+ (the Firestore emulator is a Java process).
+//            firebase emulators:exec --only firestore,storage "node --test tests/rules"
+// Requires Java 11+ (the emulators are Java processes). Storage rules are
+// tested separately in storage.spec.mjs.
 
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
@@ -17,7 +18,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection, deleteDoc, doc, getDoc, getDocs, query,
-  setDoc, updateDoc, where,
+  setDoc, updateDoc, where, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 
 const PROJECT_ID = 'vmsna-rules-test';
@@ -403,5 +404,212 @@ describe('collections with no client access', () => {
     const db = asMember('bob', 'bob@example.com');
     await assertFails(getDoc(doc(db, 'somethingElse/x')));
     await assertFails(setDoc(doc(db, 'somethingElse/x'), { a: 1 }));
+  });
+});
+
+describe('albums and photos — admin-managed media', () => {
+  const ADMIN_UID = 'admin1';
+  const asAdmin = () => asMember(ADMIN_UID, ADMIN);
+  const URL_OK = 'https://firebasestorage.googleapis.com/v0/b/x/o/albums%2Fa%2Fp%2Ffull.jpg?alt=media&token=t';
+
+  function album(overrides = {}) {
+    return {
+      title: 'Sankranti 2027',
+      date: Timestamp.fromDate(new Date('2027-01-16T00:00:00Z')),
+      location: 'Dallas, Texas',
+      chapter: 'South',
+      summary: 'Harvest gathering.',
+      status: 'draft',
+      photoCount: 0,
+      createdBy: ADMIN_UID,
+      createdAt: serverTimestamp(),
+      updatedBy: ADMIN_UID,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  function photo(albumId, photoId, overrides = {}) {
+    return {
+      path: `albums/${albumId}/${photoId}/full.jpg`,
+      thumbPath: `albums/${albumId}/${photoId}/thumb.jpg`,
+      url: URL_OK,
+      thumbUrl: URL_OK,
+      width: 2000,
+      height: 1333,
+      order: 1,
+      uploadedBy: ADMIN_UID,
+      uploadedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  before(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const fixed = { createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
+      await setDoc(doc(db, 'albums/pub'), { ...album(), ...fixed, status: 'published' });
+      await setDoc(doc(db, 'albums/drf'), { ...album(), ...fixed });
+      await setDoc(doc(db, 'albums/pub/photos/p1'), { ...photo('pub', 'p1'), uploadedAt: Timestamp.now() });
+      await setDoc(doc(db, 'albums/drf/photos/p2'), { ...photo('drf', 'p2'), uploadedAt: Timestamp.now() });
+    });
+  });
+
+  it('lets an admin create a draft album', async () => {
+    await assertSucceeds(setDoc(doc(asAdmin(), 'albums/new1'), album()));
+  });
+
+  it('refuses a member creating an album', async () => {
+    await assertFails(setDoc(doc(asMember('bob', 'bob@example.com'), 'albums/new2'),
+      album({ createdBy: 'bob', updatedBy: 'bob' })));
+  });
+
+  it('refuses bad album fields', async () => {
+    await assertFails(setDoc(doc(asAdmin(), 'albums/b1'), album({ status: 'live' })));
+    await assertFails(setDoc(doc(asAdmin(), 'albums/b2'), album({ photoCount: -1 })));
+    await assertFails(setDoc(doc(asAdmin(), 'albums/b3'), album({ coverUrl: 'https://evil.example/x.jpg' })));
+    await assertFails(setDoc(doc(asAdmin(), 'albums/b4'), album({ extra: 1 })));
+  });
+
+  it('shows the public published albums and their photos, never drafts', async () => {
+    await assertSucceeds(getDoc(doc(asAnon(), 'albums/pub')));
+    await assertFails(getDoc(doc(asAnon(), 'albums/drf')));
+    await assertSucceeds(getDocs(collection(asAnon(), 'albums/pub/photos')));
+    await assertFails(getDocs(collection(asAnon(), 'albums/drf/photos')));
+    await assertSucceeds(getDocs(query(collection(asAnon(), 'albums'), where('status', '==', 'published'))));
+    await assertFails(getDocs(collection(asAnon(), 'albums')));
+  });
+
+  it('lets an admin add a photo, but only one that points into the album tree', async () => {
+    await assertSucceeds(setDoc(doc(asAdmin(), 'albums/drf/photos/p3'), photo('drf', 'p3')));
+    await assertFails(setDoc(doc(asAdmin(), 'albums/drf/photos/p4'),
+      photo('drf', 'p4', { path: 'private/secret.jpg' })));
+    await assertFails(setDoc(doc(asAdmin(), 'albums/drf/photos/p5'),
+      photo('drf', 'p5', { url: 'https://evil.example/x.jpg' })));
+    await assertFails(setDoc(doc(asMember('bob', 'bob@example.com'), 'albums/pub/photos/p6'),
+      photo('pub', 'p6', { uploadedBy: 'bob' })));
+  });
+
+  it('lets an admin edit a caption but not swap the files', async () => {
+    await assertSucceeds(updateDoc(doc(asAdmin(), 'albums/pub/photos/p1'), { caption: 'Kolam contest' }));
+    await assertFails(updateDoc(doc(asAdmin(), 'albums/pub/photos/p1'), {
+      path: 'albums/pub/other/full.jpg',
+    }));
+  });
+
+  it('deletes only draft albums', async () => {
+    await assertFails(deleteDoc(doc(asAdmin(), 'albums/pub')));
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'albums/gone'), {
+        ...album(), createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+    });
+    await assertSucceeds(deleteDoc(doc(asAdmin(), 'albums/gone')));
+  });
+});
+
+describe('events — admin-managed', () => {
+  const ADMIN_UID = 'admin1';
+  const asAdmin = () => asMember(ADMIN_UID, ADMIN);
+
+  function event(overrides = {}) {
+    return {
+      title: 'Sankranti gathering',
+      start: Timestamp.fromDate(new Date('2027-01-16T00:00:00Z')),
+      location: 'Dallas, Texas',
+      description: "Ellu-bella, sugarcane and the children's programme.",
+      chapter: 'South',
+      status: 'draft',
+      createdBy: ADMIN_UID,
+      createdAt: serverTimestamp(),
+      updatedBy: ADMIN_UID,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  before(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const base = { ...event(), createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
+      await setDoc(doc(db, 'events/pub'), { ...base, status: 'published' });
+      await setDoc(doc(db, 'events/can'), { ...base, status: 'cancelled' });
+      await setDoc(doc(db, 'events/drf'), { ...base, status: 'draft' });
+    });
+  });
+
+  it('lets an admin create a draft', async () => {
+    await assertSucceeds(setDoc(doc(asAdmin(), 'events/new1'), event()));
+  });
+
+  it('refuses a non-admin creating an event', async () => {
+    const db = asMember('bob', 'bob@example.com');
+    await assertFails(setDoc(doc(db, 'events/new2'), event({ createdBy: 'bob', updatedBy: 'bob' })));
+  });
+
+  it('refuses an admin attributing the event to someone else', async () => {
+    await assertFails(setDoc(doc(asAdmin(), 'events/new3'), event({ createdBy: 'someone' })));
+  });
+
+  it('refuses unknown fields and bad values', async () => {
+    await assertFails(setDoc(doc(asAdmin(), 'events/b1'), event({ extra: true })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b2'), event({ status: 'live' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b3'), event({ title: '' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b4'), event({ registrationUrl: 'javascript:alert(1)' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b5'), event({
+      end: Timestamp.fromDate(new Date('2027-01-15T00:00:00Z')),
+    })));
+  });
+
+  it('accepts a recap album id, but nothing that is not an id', async () => {
+    await assertSucceeds(setDoc(doc(asAdmin(), 'events/al1'), event({ albumId: 'AbC123_-x' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/al2'), event({ albumId: '../albums/x' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/al3'), event({ albumId: 42 })));
+  });
+
+  it('lets the public read published and cancelled events, but not drafts', async () => {
+    await assertSucceeds(getDoc(doc(asAnon(), 'events/pub')));
+    await assertSucceeds(getDoc(doc(asAnon(), 'events/can')));
+    await assertFails(getDoc(doc(asAnon(), 'events/drf')));
+  });
+
+  it('allows the public listing query only when it filters out drafts', async () => {
+    await assertSucceeds(getDocs(query(collection(asAnon(), 'events'),
+      where('status', 'in', ['published', 'cancelled']))));
+    await assertFails(getDocs(collection(asAnon(), 'events')));
+  });
+
+  it('lets an admin publish and cancel, keeping the original author', async () => {
+    const db = asAdmin();
+    await assertSucceeds(updateDoc(doc(db, 'events/drf'), {
+      status: 'published', updatedBy: ADMIN_UID, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(db, 'events/drf'), {
+      status: 'cancelled', updatedBy: ADMIN_UID, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(db, 'events/drf'), {
+      createdBy: 'someone', updatedBy: ADMIN_UID, updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('refuses a member editing a published event', async () => {
+    await assertFails(updateDoc(doc(asMember('bob', 'bob@example.com'), 'events/pub'), {
+      title: 'Hijacked', updatedBy: 'bob', updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('lets the public find the event linked to an album', async () => {
+    await assertSucceeds(getDocs(query(collection(asAnon(), 'events'),
+      where('albumId', '==', 'AbC123_-x'), where('status', 'in', ['published', 'cancelled']))));
+  });
+
+  it('lets an admin delete only drafts', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'events/drf2'), {
+        ...event(), createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+    });
+    await assertSucceeds(deleteDoc(doc(asAdmin(), 'events/drf2')));
+    await assertFails(deleteDoc(doc(asAdmin(), 'events/pub')));
   });
 });

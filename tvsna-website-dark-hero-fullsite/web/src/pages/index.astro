@@ -4,25 +4,38 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import FieldIllustration from '../components/home/FieldIllustration.astro';
 import KolamDivider from '../components/home/KolamDivider.astro';
 import { site } from '../config/site';
+import { partition, formatDate, type FeedEvent } from '../lib/events';
 
-const now = new Date();
+/*
+  Markdown events are rendered at build time; events managed from
+  /admin/events/ (Firestore) are merged in by the script below, which
+  re-renders this section from the combined set. See pages/events/index.astro.
+*/
+const staticEvents: FeedEvent[] = (await getCollection('events'))
+  .filter((e) => !e.data.draft)
+  .map((e) => ({
+    id: e.id,
+    href: `/events/${e.id}/`,
+    title: e.data.title,
+    start: e.data.start,
+    end: e.data.end,
+    location: e.data.location,
+    chapter: e.data.chapter,
+    summary: e.data.summary,
+    registrationUrl: e.data.registrationUrl,
+    recap: e.data.recap,
+    source: 'content',
+  }));
 
-const published = (await getCollection('events')).filter((e) => !e.data.draft);
-const upcoming = published
-  .filter((e) => (e.data.end ?? e.data.start) >= now)
-  .sort((a, b) => a.data.start.getTime() - b.data.start.getTime())
-  .slice(0, 3);
-const recent = published
-  .filter((e) => (e.data.end ?? e.data.start) < now)
-  .sort((a, b) => b.data.start.getTime() - a.data.start.getTime())
-  .slice(0, 2);
+const split = partition(staticEvents);
+const upcoming = split.upcoming.slice(0, 3);
+const recent = split.past.slice(0, 2);
 
 const chapters = (await getCollection('chapters')).sort(
   (a, b) => a.data.order - b.data.order,
 );
 
-const fmt = (d: Date) =>
-  d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const fmt = (d: Date) => formatDate(d, 'short');
 ---
 
 <BaseLayout
@@ -152,54 +165,56 @@ const fmt = (d: Date) =>
         <a href="/events/">All events</a>
       </div>
 
-      {
-        upcoming.length > 0 ? (
-          <ul class="cards">
-            {upcoming.map((e) => (
-              <li class="card">
-                <p class="kicker">Upcoming</p>
-                <h3 class="card__h">
-                  <a href={`/events/${e.id}/`}>{e.data.title}</a>
-                </h3>
-                <p class="card__meta">
-                  {fmt(e.data.start)} &middot; {e.data.location}
-                </p>
-                <p class="card__body">{e.data.summary}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div class="empty">
-            <p class="empty__h">No events on the calendar just yet.</p>
-            <p>
-              Chapter gatherings are planned through the year. Members hear about
-              them first — <a href="/join/">join VMSNA</a> or{' '}
-              <a href="/contact/">ask your chapter lead</a> what is coming up.
-            </p>
-          </div>
-        )
-      }
-
-      {
-        recent.length > 0 && (
-          <>
-            <h3 class="recent__h">Recently</h3>
+      <div data-home-events>
+        {
+          upcoming.length > 0 ? (
             <ul class="cards">
-              {recent.map((e) => (
-                <li class="card card--past">
+              {upcoming.map((e) => (
+                <li class="card">
+                  <p class="kicker">Upcoming</p>
                   <h3 class="card__h">
-                    <a href={`/events/${e.id}/`}>{e.data.title}</a>
+                    <a href={e.href}>{e.title}</a>
                   </h3>
                   <p class="card__meta">
-                    {fmt(e.data.start)} &middot; {e.data.location}
+                    {fmt(e.start)} &middot; {e.location}
                   </p>
-                  <p class="card__body">{e.data.summary}</p>
+                  <p class="card__body">{e.summary}</p>
                 </li>
               ))}
             </ul>
-          </>
-        )
-      }
+          ) : (
+            <div class="empty">
+              <p class="empty__h">No events on the calendar just yet.</p>
+              <p>
+                Chapter gatherings are planned through the year. Members hear about
+                them first — <a href="/join/">join VMSNA</a> or{' '}
+                <a href="/contact/">ask your chapter lead</a> what is coming up.
+              </p>
+            </div>
+          )
+        }
+
+        {
+          recent.length > 0 && (
+            <>
+              <h3 class="recent__h">Recently</h3>
+              <ul class="cards">
+                {recent.map((e) => (
+                  <li class="card card--past">
+                    <h3 class="card__h">
+                      <a href={e.href}>{e.title}</a>
+                    </h3>
+                    <p class="card__meta">
+                      {fmt(e.start)} &middot; {e.location}
+                    </p>
+                    <p class="card__body">{e.summary}</p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )
+        }
+      </div>
     </div>
   </section>
 
@@ -240,7 +255,72 @@ const fmt = (d: Date) =>
       </div>
     </div>
   </section>
+
+  <script
+    is:inline
+    type="application/json"
+    id="static-events"
+    set:html={JSON.stringify(staticEvents).replace(/</g, '\\u003c')}
+  />
 </BaseLayout>
+
+<script>
+  import { fetchPublicEvents, reviveStatic, partition, formatDate, makeH, type FeedEvent } from '../lib/events';
+
+  const box = document.querySelector<HTMLElement>('[data-home-events]')!;
+
+  async function merge() {
+    const remote = await fetchPublicEvents();
+    if (remote.length === 0) return; // the build-time cards are already complete
+
+    const all = [...reviveStatic(document.getElementById('static-events')!.textContent!), ...remote];
+    const split = partition(all);
+    const upcoming = split.upcoming.slice(0, 3);
+    const recent = split.past.slice(0, 2);
+    const h = makeH(box);
+
+    const meta = (e: FeedEvent) =>
+      h('p', { class: 'card__meta', text: `${formatDate(e.start, 'short')} · ${e.location}` });
+
+    const nodes: Node[] = [];
+    if (upcoming.length > 0) {
+      nodes.push(
+        h('ul', { class: 'cards' },
+          ...upcoming.map((e) =>
+            h('li', { class: 'card' },
+              h('p', { class: 'kicker', text: e.cancelled ? 'Cancelled' : 'Upcoming' }),
+              h('h3', { class: e.cancelled ? 'card__h card__h--cancelled' : 'card__h' },
+                h('a', { href: e.href, text: e.title }),
+              ),
+              meta(e),
+              h('p', { class: 'card__body', text: e.summary }),
+            ),
+          ),
+        ),
+      );
+    } else {
+      const empty = box.querySelector('.empty');
+      if (empty) nodes.push(empty);
+    }
+    if (recent.length > 0) {
+      nodes.push(
+        h('h3', { class: 'recent__h', text: 'Recently' }),
+        h('ul', { class: 'cards' },
+          ...recent.map((e) =>
+            h('li', { class: 'card card--past' },
+              h('h3', { class: 'card__h' }, h('a', { href: e.href, text: e.title })),
+              meta(e),
+              h('p', { class: 'card__body', text: e.summary }),
+            ),
+          ),
+        ),
+      );
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  merge().catch((error) => console.warn('Could not load events from Firestore', error));
+</script>
 
 <style>
   .hero {
@@ -492,6 +572,10 @@ const fmt = (d: Date) =>
   .card__body {
     margin-top: var(--s-3);
     font-size: var(--t-sm);
+  }
+
+  .card__h--cancelled a {
+    text-decoration: line-through;
   }
 
   .card--past {

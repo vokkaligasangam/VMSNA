@@ -1,0 +1,186 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import RecapAlbum from '../../components/events/RecapAlbum.astro';
+
+/*
+  Detail page for events managed from /admin/events/ (Firestore), addressed as
+  /events/view/?id=<docId>. Markdown events keep their own prerendered pages
+  at /events/<slug>/.
+
+  Everything is rendered with textContent — the description is plain text
+  split into paragraphs, never HTML — so nothing an admin types can inject
+  markup. A draft is readable only by an administrator (the rules refuse
+  everyone else), which makes this the admin's preview as well.
+*/
+---
+
+<BaseLayout title="Event" description="An event from Vokkaliga Mahajana Sangam North America.">
+  <article class="section">
+    <div class="container container-narrow" data-event>
+      <p class="back"><a href="/events/">&larr; All events</a></p>
+
+      <div data-state="loading">
+        <p class="muted">Loading event…</p>
+      </div>
+
+      <div data-state="missing" hidden>
+        <h1>Event not found</h1>
+        <p class="lead">
+          This event may have been removed, or the link is incomplete.
+          <a href="/events/">See all events</a>.
+        </p>
+      </div>
+
+      <div data-state="ok" hidden>
+        <p class="notice" data-notice hidden></p>
+        <p class="kicker" data-kicker></p>
+        <h1 data-title></h1>
+
+        <dl class="facts">
+          <div><dt>When</dt><dd data-when></dd></div>
+          <div><dt>Where</dt><dd data-where></dd></div>
+        </dl>
+
+        <div class="prose" data-description></div>
+
+        <p class="cta" data-cta hidden>
+          <a class="btn btn--primary" rel="noopener" data-register>Register for this event</a>
+        </p>
+
+        <RecapAlbum />
+      </div>
+    </div>
+  </article>
+</BaseLayout>
+
+<script>
+  import { formatDate, isPast, safeUrl } from '../../lib/events';
+  import { mountRecapAlbum } from '../../lib/recapAlbum';
+
+  const root = document.querySelector<HTMLElement>('[data-event]')!;
+  const q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+  function show(state: 'loading' | 'missing' | 'ok') {
+    root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => {
+      el.hidden = el.dataset.state !== state;
+    });
+  }
+
+  async function load() {
+    const id = new URLSearchParams(location.search).get('id');
+    if (!id || id.length > 200) return show('missing');
+
+    const [{ db, auth }, { doc, getDoc }] = await Promise.all([
+      import('../../lib/firebase'),
+      import('firebase/firestore'),
+    ]);
+    // Wait for any saved sign-in, so an administrator can preview a draft.
+    await auth().authStateReady();
+
+    let snap;
+    try {
+      snap = await getDoc(doc(db(), 'events', id));
+    } catch {
+      return show('missing'); // drafts are refused to the public: treat as absent
+    }
+    if (!snap.exists()) return show('missing');
+
+    const d = snap.data();
+    const start: Date = d.start.toDate();
+    const end: Date | undefined = d.end?.toDate();
+    const past = isPast({ start, end });
+
+    document.title = `${d.title} — VMSNA`;
+    q('[data-title]').textContent = d.title;
+    q('[data-kicker]').textContent = `${past ? 'Past event' : 'Upcoming'} · ${d.chapter} chapter`;
+
+    let when = formatDate(start, 'full');
+    if (end && end.getTime() !== start.getTime()) when += ` – ${formatDate(end, 'full')}`;
+    if (d.time) when += ` · ${d.time}`;
+    q('[data-when]').textContent = when;
+    q('[data-where]').textContent = d.location;
+
+    const notice = q('[data-notice]');
+    if (d.status === 'cancelled') {
+      notice.hidden = false;
+      notice.classList.add('notice--cancelled');
+      notice.textContent = 'This event has been cancelled.';
+    } else if (d.status === 'draft') {
+      notice.hidden = false;
+      notice.textContent = 'Draft preview. Only administrators can see this page until the event is published.';
+    }
+
+    const description = q('[data-description]');
+    description.replaceChildren(
+      ...String(d.description)
+        .trim()
+        .split(/\n\s*\n/)
+        .map((para) => {
+          const p = document.createElement('p');
+          p.textContent = para.trim();
+          return p;
+        }),
+    );
+
+    const url = safeUrl(d.registrationUrl);
+    if (url && !past && d.status === 'published') {
+      q<HTMLAnchorElement>('[data-register]').href = url;
+      q('[data-cta]').hidden = false;
+    }
+
+    show('ok');
+
+    if (typeof d.albumId === 'string' && d.albumId) {
+      mountRecapAlbum(q('[data-recap-album]'), d.albumId);
+    }
+  }
+
+  load().catch(() => show('missing'));
+</script>
+
+<style>
+  .back { font-size: var(--t-sm); margin-bottom: var(--s-5); }
+
+  .muted { color: var(--text-muted); }
+
+  .notice {
+    border: 1px dashed var(--line-strong);
+    background: var(--surface-sunk);
+    border-radius: var(--radius);
+    padding: var(--s-4);
+    font-size: var(--t-sm);
+    margin-bottom: var(--s-5);
+  }
+
+  .notice--cancelled {
+    border: 1px solid var(--terra);
+    background: #fbeee8;
+    color: var(--terra-dark);
+    font-weight: 500;
+  }
+
+  h1 { margin-block: var(--s-3) var(--s-5); }
+
+  .facts {
+    display: grid;
+    gap: var(--s-3) var(--s-6);
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    padding-block: var(--s-4);
+    border-block: 1px solid var(--line);
+    margin-bottom: var(--s-5);
+  }
+
+  .facts dt {
+    font-size: var(--t-xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .facts dd { margin: 2px 0 0; }
+
+  .prose { margin-top: var(--s-5); white-space: pre-line; }
+  .prose :global(p + p) { margin-top: var(--s-4); }
+
+  .cta { margin-top: var(--s-6); }
+</style>

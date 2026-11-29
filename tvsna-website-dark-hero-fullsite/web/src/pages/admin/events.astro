@@ -1,0 +1,559 @@
+---
+import { getCollection } from 'astro:content';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { LIMITS } from '../../lib/events';
+
+const chapters = [
+  'National',
+  ...(await getCollection('chapters')).sort((a, b) => a.data.order - b.data.order).map((c) => c.data.name),
+];
+---
+
+<AdminLayout
+  title="Events"
+  lead="Create, edit, publish and cancel events. Published events appear on the Events and Home pages straight away."
+>
+  <div class="bar">
+    <button class="btn btn--primary" type="button" data-new>New event</button>
+    <p class="status" role="status" aria-live="polite" data-status></p>
+  </div>
+
+  <form class="editor" data-editor hidden novalidate>
+    <h2 data-editor-title>New event</h2>
+
+    <div class="errors" data-errors role="alert" hidden></div>
+
+    <div class="field">
+      <label for="ev-title">Title</label>
+      <input id="ev-title" name="title" required maxlength={LIMITS.title} />
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="ev-start">Date</label>
+        <input id="ev-start" name="startDate" type="date" required />
+      </div>
+      <div class="field">
+        <label for="ev-end">End date <span class="field__optional">optional</span></label>
+        <input id="ev-end" name="endDate" type="date" />
+        <p class="field__hint">For events that run over several days.</p>
+      </div>
+      <div class="field">
+        <label for="ev-time">Time <span class="field__optional">optional</span></label>
+        <input id="ev-time" name="time" maxlength={LIMITS.time} placeholder="6:00–9:00 PM Central" />
+        <p class="field__hint">Include the time zone.</p>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="ev-location">Location</label>
+        <input id="ev-location" name="location" required maxlength={LIMITS.location} placeholder="Dallas, Texas — or Virtual" />
+      </div>
+      <div class="field">
+        <label for="ev-chapter">Chapter</label>
+        <select id="ev-chapter" name="chapter" required>
+          {chapters.map((c) => <option value={c}>{c}</option>)}
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="ev-description">Description</label>
+      <textarea id="ev-description" name="description" rows="8" required maxlength={LIMITS.description}></textarea>
+      <p class="field__hint">
+        Plain text. Leave a blank line between paragraphs. The first paragraph is
+        used as the summary on the Events and Home pages.
+      </p>
+    </div>
+
+    <div class="field">
+      <label for="ev-url">Registration link <span class="field__optional">optional</span></label>
+      <input id="ev-url" name="registrationUrl" type="url" maxlength={LIMITS.url} placeholder="https://…" />
+      <p class="field__hint">Adds a Register button. Must start with https://.</p>
+    </div>
+
+    <div class="field">
+      <label for="ev-album">Recap album <span class="field__optional">optional</span></label>
+      <select id="ev-album" name="albumId">
+        <option value="">No album</option>
+      </select>
+      <p class="field__hint">
+        Photos from this album appear on the event page once both are published.
+        Create albums under <a href="/admin/media/">Media</a>.
+      </p>
+    </div>
+
+    <div class="editor__actions">
+      <button class="btn btn--primary" type="submit" value="publish" data-save-publish>Save and publish</button>
+      <button class="btn btn--ghost" type="submit" value="draft" data-save-draft>Save as draft</button>
+      <button class="btn btn--ghost" type="submit" value="keep" data-save-keep hidden>Save changes</button>
+      <button class="linkish" type="button" data-close>Close without saving</button>
+    </div>
+  </form>
+
+  <div data-list class="list">
+    <p class="muted">Loading events…</p>
+  </div>
+</AdminLayout>
+
+<script>
+  import {
+    listAllEvents,
+    saveEvent,
+    setEventStatus,
+    deleteDraft,
+    readableFirestoreError,
+    validate,
+    formatRange,
+    dateFromInput,
+    isPast,
+    type AdminEvent,
+    type EventInput,
+    type EventStatus,
+  } from '../../lib/events';
+  import { listAllAlbums, type Album } from '../../lib/media';
+
+  const form = document.querySelector<HTMLFormElement>('[data-editor]')!;
+  const listBox = document.querySelector<HTMLElement>('[data-list]')!;
+  const statusBox = document.querySelector<HTMLElement>('[data-status]')!;
+  const errorsBox = document.querySelector<HTMLElement>('[data-errors]')!;
+  const editorTitle = document.querySelector<HTMLElement>('[data-editor-title]')!;
+  const btnPublish = form.querySelector<HTMLButtonElement>('[data-save-publish]')!;
+  const btnDraft = form.querySelector<HTMLButtonElement>('[data-save-draft]')!;
+  const btnKeep = form.querySelector<HTMLButtonElement>('[data-save-keep]')!;
+
+  let events: AdminEvent[] = [];
+  let editing: AdminEvent | null = null;
+  let busy = false;
+  let eventsLoaded = false;
+
+  const say = (text: string) => (statusBox.textContent = text);
+
+  const STATUS_LABEL: Record<EventStatus, string> = {
+    draft: 'Draft',
+    published: 'Published',
+    cancelled: 'Cancelled',
+  };
+
+  function readForm(): EventInput {
+    const v = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
+    return {
+      title: v('title'),
+      startDate: v('startDate'),
+      endDate: v('endDate'),
+      time: v('time'),
+      location: v('location'),
+      chapter: v('chapter'),
+      description: v('description'),
+      registrationUrl: v('registrationUrl'),
+      albumId: v('albumId'),
+    };
+  }
+
+  function fillForm(e: Partial<AdminEvent>) {
+    const set = (name: string, value = '') => {
+      (form.elements.namedItem(name) as HTMLInputElement).value = value;
+    };
+    set('title', e.title);
+    set('startDate', e.startDate);
+    set('endDate', e.endDate);
+    set('time', e.time);
+    set('location', e.location);
+    set('chapter', e.chapter ?? 'National');
+    set('description', e.description);
+    set('registrationUrl', e.registrationUrl);
+    ensureAlbumOption(e.albumId);
+    set('albumId', e.albumId);
+  }
+
+  // ------------------------------------------------------------ albums
+  let albums: Album[] = [];
+  const albumSelect = form.elements.namedItem('albumId') as HTMLSelectElement;
+
+  function albumLabel(a: Album) {
+    return `${a.title} — ${a.date}${a.status === 'draft' ? ' (draft)' : ''}`;
+  }
+
+  function renderAlbumOptions() {
+    const keep = albumSelect.value;
+    albumSelect.replaceChildren(
+      Object.assign(document.createElement('option'), { value: '', textContent: 'No album' }),
+      ...albums.map((a) => Object.assign(document.createElement('option'), { value: a.id, textContent: albumLabel(a) })),
+    );
+    ensureAlbumOption(keep);
+    albumSelect.value = keep;
+  }
+
+  /** An event can point at an album that was since deleted; keep it visible. */
+  function ensureAlbumOption(id: string | undefined) {
+    if (!id || [...albumSelect.options].some((o) => o.value === id)) return;
+    albumSelect.append(
+      Object.assign(document.createElement('option'), { value: id, textContent: `Missing album (${id})` }),
+    );
+  }
+
+  const albumTitle = (id: string | undefined) => albums.find((a) => a.id === id)?.title;
+
+  function showErrors(problems: string[]) {
+    errorsBox.hidden = problems.length === 0;
+    errorsBox.replaceChildren(
+      ...problems.map((p) => Object.assign(document.createElement('p'), { textContent: p })),
+    );
+  }
+
+  function openEditor(e: AdminEvent | null) {
+    editing = e;
+    fillForm(e ?? {});
+    showErrors([]);
+    editorTitle.textContent = e ? `Edit: ${e.title}` : 'New event';
+    // A new event chooses draft or publish; an existing one keeps its status
+    // unless it is still a draft.
+    const isDraft = !e || e.status === 'draft';
+    btnPublish.hidden = !isDraft;
+    btnDraft.hidden = !isDraft;
+    btnKeep.hidden = isDraft;
+    form.hidden = false;
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    (form.elements.namedItem('title') as HTMLInputElement).focus({ preventScroll: true });
+  }
+
+  function closeEditor() {
+    editing = null;
+    form.hidden = true;
+    showErrors([]);
+  }
+
+  async function run(label: string, fn: () => Promise<unknown>) {
+    if (busy) return;
+    busy = true;
+    say(`${label}…`);
+    try {
+      await fn();
+      await refresh();
+      say(`${label} — done.`);
+    } catch (error) {
+      say('');
+      showErrors([readableFirestoreError(error)]);
+      if (form.hidden) alert(readableFirestoreError(error));
+    } finally {
+      busy = false;
+    }
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const submitter = (event as SubmitEvent).submitter as HTMLButtonElement | null;
+    const input = readForm();
+    const problems = validate(input);
+    showErrors(problems);
+    if (problems.length) return;
+
+    const mode = submitter?.value ?? 'keep';
+    const status: EventStatus =
+      mode === 'publish' ? 'published' : mode === 'draft' ? 'draft' : (editing?.status ?? 'draft');
+
+    const id = editing?.id ?? null;
+    run(id ? 'Saving' : status === 'published' ? 'Publishing' : 'Saving draft', async () => {
+      await saveEvent(id, input, status);
+      closeEditor();
+    });
+  });
+
+  form.querySelector('[data-close]')!.addEventListener('click', closeEditor);
+  document.querySelector('[data-new]')!.addEventListener('click', () => openEditor(null));
+
+  function actionButton(label: string, onClick: () => void, extra = '') {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn btn--sm ${extra || 'btn--ghost'}`;
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function render() {
+    if (events.length === 0) {
+      listBox.innerHTML = '';
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'No events yet. Use “New event” to add one.';
+      listBox.append(p);
+      return;
+    }
+
+    const table = document.createElement('table');
+    table.className = 'events';
+    table.innerHTML =
+      '<thead><tr><th scope="col">Event</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>';
+    const body = document.createElement('tbody');
+
+    for (const e of events) {
+      const tr = document.createElement('tr');
+      const start = dateFromInput(e.startDate);
+      const end = e.endDate ? dateFromInput(e.endDate) : undefined;
+      const past = isPast({ start, end });
+
+      const name = document.createElement('td');
+      const strong = document.createElement('strong');
+      strong.textContent = e.title;
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      const linked = e.albumId ? albumTitle(e.albumId) ?? 'missing album' : '';
+      meta.textContent = `${e.location} · ${e.chapter}${linked ? ` · Photos: ${linked}` : ''}`;
+      name.append(strong, meta);
+
+      const when = document.createElement('td');
+      when.textContent = formatRange({ start, end }) + (e.time ? ` · ${e.time}` : '');
+
+      const state = document.createElement('td');
+      const chip = document.createElement('span');
+      chip.className = `chip chip--${e.status}`;
+      chip.textContent = STATUS_LABEL[e.status] + (past ? ' · past' : '');
+      state.append(chip);
+
+      const actions = document.createElement('td');
+      actions.className = 'actions';
+      actions.append(actionButton('Edit', () => openEditor(e)));
+
+      if (e.status === 'draft') {
+        actions.append(
+          actionButton('Publish', () => run('Publishing', () => setEventStatus(e.id, 'published')), 'btn--primary'),
+          actionButton('Delete', () => {
+            if (confirm(`Delete the draft “${e.title}”? This cannot be undone.`)) {
+              run('Deleting', () => deleteDraft(e.id));
+            }
+          }, 'btn--danger'),
+        );
+      } else if (e.status === 'published') {
+        actions.append(
+          actionButton('Cancel event', () => {
+            if (
+              confirm(
+                `Cancel “${e.title}”? It will stay on the public pages marked as cancelled, so anyone planning to attend is told.`,
+              )
+            ) {
+              run('Cancelling', () => setEventStatus(e.id, 'cancelled'));
+            }
+          }, 'btn--danger'),
+          actionButton('Unpublish', () => {
+            if (confirm(`Take “${e.title}” off the public site and return it to draft?`)) {
+              run('Unpublishing', () => setEventStatus(e.id, 'draft'));
+            }
+          }),
+        );
+      } else {
+        actions.append(
+          actionButton('Reinstate', () => {
+            if (confirm(`Reinstate “${e.title}” as a published event?`)) {
+              run('Reinstating', () => setEventStatus(e.id, 'published'));
+            }
+          }),
+        );
+      }
+
+      const view = document.createElement('a');
+      view.className = 'btn btn--sm btn--ghost';
+      view.href = `/events/view/?id=${encodeURIComponent(e.id)}`;
+      view.textContent = e.status === 'draft' ? 'Preview' : 'View';
+      view.target = '_blank';
+      view.rel = 'noopener';
+      actions.append(view);
+
+      tr.append(name, when, state, actions);
+      body.append(tr);
+    }
+
+    table.append(body);
+    listBox.replaceChildren(table);
+  }
+
+  async function refresh() {
+    events = await listAllEvents();
+    eventsLoaded = true;
+    render();
+  }
+
+  async function loadAlbums() {
+    try {
+      albums = await listAllAlbums();
+      renderAlbumOptions();
+      if (eventsLoaded) render(); // otherwise "No events yet" would flash before they arrive
+    } catch (error) {
+      // Events stay fully usable without the album list.
+      console.warn('Could not load albums', error);
+    }
+  }
+
+  window.addEventListener(
+    'admin:ready',
+    () => {
+      loadAlbums();
+      refresh().catch((error) => {
+        listBox.innerHTML = '';
+        const p = document.createElement('p');
+        p.className = 'errors';
+        p.textContent = `Could not load events: ${readableFirestoreError(error)}`;
+        listBox.append(p);
+      });
+    },
+    { once: true },
+  );
+</script>
+
+<style>
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-4);
+    margin-bottom: var(--s-5);
+  }
+
+  .status {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .editor {
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: var(--s-5);
+    margin-bottom: var(--s-6);
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .editor h2 {
+    font-size: var(--t-xl);
+  }
+
+  .editor__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-3);
+  }
+
+  /* .btn sets display, which would otherwise override the hidden attribute. */
+  .editor__actions [hidden],
+  .editor[hidden] {
+    display: none;
+  }
+
+  .linkish {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-size: var(--t-sm);
+    color: var(--terra-dark);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .errors,
+  .list :global(.errors) {
+    border: 1px solid var(--terra);
+    background: #fbeee8;
+    color: var(--terra-dark);
+    border-radius: var(--radius);
+    padding: var(--s-3) var(--s-4);
+    font-size: var(--t-sm);
+  }
+
+  .muted,
+  .list :global(.muted) {
+    color: var(--text-muted);
+  }
+
+  .list :global(.events) {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--t-sm);
+  }
+
+  .list :global(th) {
+    text-align: left;
+    font-weight: 500;
+    font-size: var(--t-xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: var(--s-2) var(--s-3);
+    border-bottom: 1px solid var(--line-strong);
+  }
+
+  .list :global(td) {
+    padding: var(--s-3);
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+
+  .list :global(td strong) {
+    display: block;
+    color: var(--text);
+  }
+
+  .list :global(.meta) {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--t-xs);
+    margin-top: 2px;
+  }
+
+  .list :global(.actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    justify-content: flex-end;
+  }
+
+  .list :global(.chip) {
+    display: inline-block;
+    padding: 2px var(--s-2);
+    border-radius: 999px;
+    font-size: var(--t-xs);
+    white-space: nowrap;
+    border: 1px solid var(--line-strong);
+  }
+
+  .list :global(.chip--published) {
+    background: #e6efe5;
+    border-color: var(--paddy);
+    color: var(--paddy);
+  }
+
+  .list :global(.chip--cancelled) {
+    background: #fbeee8;
+    border-color: var(--terra);
+    color: var(--terra-dark);
+  }
+
+  .list :global(.chip--draft) {
+    background: var(--surface-sunk);
+    color: var(--text-muted);
+  }
+
+  @media (max-width: 48rem) {
+    .list :global(thead) {
+      display: none;
+    }
+
+    .list :global(tr) {
+      display: grid;
+      padding-block: var(--s-3);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .list :global(td) {
+      border: 0;
+      padding: var(--s-1) 0;
+    }
+
+    .list :global(.actions) {
+      justify-content: flex-start;
+    }
+  }
+</style>

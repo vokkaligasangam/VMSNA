@@ -20,6 +20,8 @@ const events = defineCollection({
     chapter: z.string().default('National'),
     summary: z.string().max(280),
     registrationUrl: z.string().url().optional(),
+    /** Id of a recap album created at /admin/media/ (the ?id= in its link). */
+    albumId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
     /** Set once the event has happened and a recap exists. */
     recap: z.boolean().default(false),
     featured: z.boolean().default(false),

@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import RecapAlbum from '../../components/events/RecapAlbum.astro';
 
 export async function getStaticPaths() {
   // Drafts build no page at all, so a work-in-progress event cannot be reached
@@ -58,6 +59,8 @@ const jsonLd = {
           <a class="btn btn--primary" href={d.registrationUrl} rel="noopener">Register for this event</a>
         </p>
       )}
+
+      {d.albumId && <RecapAlbum albumId={d.albumId} />}
     </div>
   </article>
 

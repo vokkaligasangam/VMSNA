@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// VMSNA Firebase Storage rules.
+//
+// Album photos are uploaded from /admin/media/ by administrators only. The
+// browser re-encodes every photo to JPEG before upload (which also strips
+// EXIF, including GPS location), and writes two files per photo:
+//
+//   albums/{albumId}/{photoId}/full.jpg    up to 2000px on the long edge
+//   albums/{albumId}/{photoId}/thumb.jpg   up to 640px
+//
+// Public pages display photos through Firebase download URLs, which carry an
+// unguessable token and are served without consulting these rules. Those URLs
+// are stored only in Firestore documents that the public can read once the
+// album is published (see firestore.rules, match /albums). So:
+//
+//   - nothing here grants public read or list access to the bucket;
+//   - a draft album's photos are reachable only by someone who already holds
+//     the token URL, which only administrators can see;
+//   - deleting a photo deletes its files, which revokes the URL for good.
+//
+// Admin identity is the custom claim only. The admin pages already require
+// it; there is no legacy email list here.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    match /albums/{albumId}/{photoId}/{file} {
+      allow read: if isAdmin();
+
+      allow create, update: if isAdmin()
+                            && file in ['full.jpg', 'thumb.jpg']
+                            && request.resource.contentType == 'image/jpeg'
+                            && request.resource.size > 0
+                            && request.resource.size < 5 * 1024 * 1024;
+
+      allow delete: if isAdmin();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
