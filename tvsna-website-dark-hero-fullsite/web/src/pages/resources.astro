@@ -39,7 +39,10 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
       {
         publicOnes.length > 0 && (
           <div class="open">
-            <h2>Open to everyone</h2>
+            <div class="section-head">
+              <p class="kicker">Public</p>
+              <h2>Open to everyone</h2>
+            </div>
             <ul class="cards">
               {publicOnes.map((r) => (
                 <li class="card">
@@ -67,7 +70,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
       </div>
 
       <div data-gate="guest">
-        <div class="pitch">
+        <div class="sheet pitch">
           <h2>{memberOnes.length} more resources for members</h2>
           <p>
             Scholarship guidance, Tamil class materials, the practical notes
@@ -85,7 +88,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
       </div>
 
       <div data-gate="pending">
-        <div class="pitch">
+        <div class="sheet pitch">
           <h2>Once your application is approved</h2>
           <p>
             The member resources open up as soon as a committee member has
@@ -95,7 +98,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
       </div>
 
       <div data-gate="unpaid">
-        <div class="pitch">
+        <div class="sheet pitch">
           <h2>Activate your membership to see these</h2>
           <p>Your application is approved. One step left.</p>
           <p class="pitch__cta">
@@ -108,7 +111,10 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
         {
           categories.map((category) => (
             <section class="group">
-              <h2>{category}</h2>
+              <div class="section-head">
+                <p class="kicker">For members</p>
+                <h2>{category}</h2>
+              </div>
               <ul class="cards">
                 {memberOnes
                   .filter((r) => r.data.category === category)
@@ -148,10 +154,12 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
     margin-bottom: var(--s-7);
   }
 
-  .open h2,
-  .group h2 {
+  .section-head {
+    margin-bottom: var(--s-5);
+  }
+
+  .section-head h2 {
     font-size: var(--t-xl);
-    margin-bottom: var(--s-4);
   }
 
   .group + .group {
@@ -165,6 +173,11 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
     display: grid;
     gap: var(--s-4);
     grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
   }
 
   .card h3 {
@@ -195,17 +208,14 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
   }
 
   .updated {
-    margin-top: var(--s-3);
+    margin-top: auto;
+    padding-top: var(--s-3);
     font-size: var(--t-xs);
     color: var(--text-muted);
   }
 
   .pitch {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: var(--s-6);
-    max-width: 58ch;
+    max-width: 44rem;
   }
 
   .pitch h2 {
@@ -224,7 +234,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
 
   .pitch__cats li {
     font-size: var(--t-xs);
-    background: var(--surface-sunk);
+    background: var(--sandal);
     border-radius: 999px;
     padding: 3px var(--s-3);
     color: var(--text-body);

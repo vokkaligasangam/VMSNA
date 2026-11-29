@@ -7,9 +7,12 @@ import PageLayout from '../../layouts/PageLayout.astro';
   kicker="Thank you"
   lead="Your membership application is with us. There is one more step before the committee sees it."
   noindex={true}
+  overlap
 >
-  <section class="section">
-    <div class="container container-narrow">
+  <section>
+    <div class="container">
+      <div class="sheet lift narrow">
+      <h2 class="sheet__h">Where your application is now</h2>
       <ol class="steps">
         <li class="steps__done">
           <h2>Application submitted</h2>
@@ -44,56 +47,81 @@ import PageLayout from '../../layouts/PageLayout.astro';
       </ol>
 
       <p class="cta">
-        <a class="btn btn--ghost" href="/login/">Go to sign in</a>
+        <a class="btn btn--primary" href="/login/">Go to sign in</a>
         <a class="btn btn--ghost" href="/">Back to the homepage</a>
       </p>
+      </div>
     </div>
   </section>
 </PageLayout>
 
 <style>
+  .narrow {
+    max-width: 48rem;
+  }
+
+  .sheet__h {
+    font-size: var(--t-xl);
+    margin-bottom: var(--s-6);
+  }
+
   .steps {
     list-style: none;
     counter-reset: step;
     padding: 0;
     margin: 0;
     display: grid;
-    gap: var(--s-5);
   }
 
   .steps li {
     counter-increment: step;
     position: relative;
-    padding-left: 3.25rem;
+    padding: 0 0 var(--s-6) 3.5rem;
+  }
+
+  .steps li:last-child {
+    padding-bottom: 0;
   }
 
   .steps li::before {
     content: counter(step);
     position: absolute;
     left: 0;
-    top: 0;
+    top: -0.2rem;
     width: 2.25rem;
     height: 2.25rem;
     display: grid;
     place-items: center;
     border-radius: 50%;
-    border: 1px solid var(--line-strong);
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface-sunk);
     color: var(--text-muted);
     font-size: var(--t-sm);
-    font-weight: 500;
+    font-weight: 600;
   }
 
-  .steps__done::before {
+  /* Dotted line joining the steps. */
+  .steps li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: calc(1.125rem - 1px);
+    top: 2.35rem;
+    bottom: 0.3rem;
+    border-left: 2px dotted var(--line-strong);
+  }
+
+  .steps .steps__done::before {
     content: '✓';
     background: var(--paddy);
     border-color: var(--paddy);
     color: #fff;
   }
 
-  .steps__now::before {
+  .steps .steps__now::before {
     background: var(--gold);
     border-color: var(--gold);
     color: var(--soil);
+    box-shadow: 0 0 0 6px rgb(217 164 65 / 22%);
   }
 
   .steps h2 {
@@ -101,17 +129,23 @@ import PageLayout from '../../layouts/PageLayout.astro';
     margin-bottom: var(--s-2);
   }
 
+  .steps p {
+    color: var(--text-body);
+  }
+
   .steps p + p {
     margin-top: var(--s-2);
   }
 
-  .steps__spam {
+  .steps .steps__spam {
     font-size: var(--t-sm);
     color: var(--text-muted);
   }
 
   .cta {
-    margin-top: var(--s-7);
+    margin-top: var(--s-6);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-3);

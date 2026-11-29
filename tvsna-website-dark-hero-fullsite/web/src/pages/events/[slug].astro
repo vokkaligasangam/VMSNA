@@ -2,6 +2,7 @@
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import RecapAlbum from '../../components/events/RecapAlbum.astro';
+import PageHero from '../../components/layout/PageHero.astro';
 
 export async function getStaticPaths() {
   // Drafts build no page at all, so a work-in-progress event cannot be reached
@@ -32,37 +33,55 @@ const jsonLd = {
 ---
 
 <BaseLayout title={d.title} description={d.summary} noindex={d.draft}>
-  <article class="section">
-    <div class="container container-narrow">
-      <p class="back"><a href="/events/">&larr; All events</a></p>
-
-      {d.draft && (
-        <p class="notice"><strong>Draft.</strong> This event is not published.</p>
-      )}
-
-      <p class="kicker">{isPast ? 'Past event' : 'Upcoming'} &middot; {d.chapter} chapter</p>
-      <h1>{d.title}</h1>
-
+  <PageHero
+    kicker={`${isPast ? 'Past event' : 'Upcoming'} · ${d.chapter} chapter`}
+    title={d.title}
+    lead={d.summary}
+    overlap
+    glow="terra"
+  >
+    <Fragment slot="actions">
       <dl class="facts">
-        <div><dt>When</dt><dd>{fmt(d.start)}{d.end && <> – {fmt(d.end)}</>}</dd></div>
-        <div><dt>Where</dt><dd>{d.location}</dd></div>
+        <div>
+          <dt>When</dt>
+          <dd>{fmt(d.start)}{d.end && <> – {fmt(d.end)}</>}</dd>
+        </div>
+        <div>
+          <dt>Where</dt>
+          <dd>{d.location}</dd>
+        </div>
       </dl>
-
-      <p class="lead">{d.summary}</p>
-
-      <div class="prose">
-        <Content />
-      </div>
-
       {!isPast && d.registrationUrl && (
-        <p class="cta">
-          <a class="btn btn--primary" href={d.registrationUrl} rel="noopener">Register for this event</a>
-        </p>
+        <a class="btn btn--gold" href={d.registrationUrl} rel="noopener">Register for this event</a>
       )}
+    </Fragment>
+  </PageHero>
 
-      {d.albumId && <RecapAlbum albumId={d.albumId} />}
-    </div>
-  </article>
+  <div class="page-body">
+    <article class="section body">
+      <div class="container container-narrow">
+        <div class="sheet lift">
+          <p class="back"><a href="/events/">&larr; All events</a></p>
+
+          {d.draft && (
+            <p class="notice"><strong>Draft.</strong> This event is not published.</p>
+          )}
+
+          <div class="prose">
+            <Content />
+          </div>
+
+          {!isPast && d.registrationUrl && (
+            <p class="cta">
+              <a class="btn btn--primary" href={d.registrationUrl} rel="noopener">Register for this event</a>
+            </p>
+          )}
+
+          {d.albumId && <RecapAlbum albumId={d.albumId} />}
+        </div>
+      </div>
+    </article>
+  </div>
 
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} is:inline />
 </BaseLayout>
@@ -79,27 +98,33 @@ const jsonLd = {
     margin-bottom: var(--s-5);
   }
 
-  h1 { margin-block: var(--s-3) var(--s-5); }
 
   .facts {
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--s-3) var(--s-6);
-    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-    padding-block: var(--s-4);
-    border-block: 1px solid var(--line);
-    margin-bottom: var(--s-5);
+    width: 100%;
+    margin: 0 0 var(--s-2);
+  }
+
+  .facts > div {
+    padding-left: var(--s-3);
+    border-left: 3px solid var(--gold);
   }
 
   .facts dt {
     font-size: var(--t-xs);
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--gold-light);
   }
 
-  .facts dd { margin: 2px 0 0; }
+  .facts dd {
+    margin: 2px 0 0;
+    color: #ede2ce;
+  }
 
-  .prose { margin-top: var(--s-5); }
+  .prose > :global(:first-child) { margin-top: 0; }
   .prose :global(p + p) { margin-top: var(--s-4); }
   .prose :global(blockquote) {
     margin: var(--s-5) 0;

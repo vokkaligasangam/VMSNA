@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHero from '../../components/layout/PageHero.astro';
 import { initialsFor, displayName, whereLine } from '../../lib/officers';
 
 export async function getStaticPaths() {
@@ -50,17 +51,22 @@ const jsonLd = {
   title={`${full} — ${d.role}`}
   description={d.bioShort ?? `${full} serves as ${d.role} of Vokkaliga Mahajana Sangam North America.`}
 >
+  <PageHero
+    kicker={`${d.role}${d.term ? ` · ${d.term}` : ''}`}
+    title={full}
+    overlap
+  >
+    {d.nameTamil && <p slot="actions" class="tamil" lang="ta">{d.nameTamil}</p>}
+    <a slot="actions" class="back" href="/leadership/">&larr; All leadership</a>
+  </PageHero>
+
+  <div class="page-body">
   <article class="section">
     <div class="container">
-      <p class="back"><a href="/leadership/">&larr; All leadership</a></p>
-
+      <div class="sheet lift">
       <header class="phead">
         <div class="phead__mono" aria-hidden="true">{initials}</div>
         <div>
-          <p class="kicker">{d.role}{d.term ? ` · ${d.term}` : ''}</p>
-          <h1>{full}</h1>
-          {d.nameTamil && <p class="phead__tamil" lang="ta">{d.nameTamil}</p>}
-
           {
             facts.length > 0 && (
               <dl class="facts">
@@ -106,22 +112,31 @@ const jsonLd = {
         {prev ? <a href={`/leadership/${prev.id}/`}>&larr; {displayName(prev.data)}</a> : <span></span>}
         {next ? <a href={`/leadership/${next.id}/`}>{displayName(next.data)} &rarr;</a> : <span></span>}
       </nav>
+      </div>
     </div>
   </article>
+  </div>
 
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} is:inline />
 </BaseLayout>
 
 <style>
+  .tamil {
+    flex-basis: 100%;
+    margin-top: calc(-1 * var(--s-4));
+    font-size: var(--t-lg);
+    color: #ede2ce;
+  }
+
   .back {
     font-size: var(--t-sm);
-    margin-bottom: var(--s-5);
+    color: var(--gold-light);
   }
 
   .phead {
     display: grid;
     gap: var(--s-5);
-    align-items: start;
+    align-items: center;
   }
 
   @media (min-width: 40rem) {
@@ -143,20 +158,10 @@ const jsonLd = {
     font-weight: 500;
   }
 
-  .phead h1 {
-    font-size: var(--t-2xl);
-    margin-block: var(--s-2);
-  }
-
-  .phead__tamil {
-    color: var(--text-muted);
-  }
-
   .facts {
     display: grid;
     gap: var(--s-3) var(--s-6);
     grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-    margin-top: var(--s-5);
   }
 
   .facts dt {
@@ -180,7 +185,7 @@ const jsonLd = {
   }
 
   .pullquote {
-    margin: var(--s-7) 0;
+    margin: var(--s-6) 0 0;
     padding-left: var(--s-5);
     border-left: 3px solid var(--gold);
     font-family: var(--font-display);
@@ -220,7 +225,7 @@ const jsonLd = {
   }
 
   .focus li {
-    background: var(--surface-sunk);
+    background: var(--sandal);
     border: 1px solid var(--line);
     border-radius: 999px;
     padding: var(--s-2) var(--s-4);
@@ -231,7 +236,7 @@ const jsonLd = {
     display: flex;
     justify-content: space-between;
     gap: var(--s-4);
-    margin-top: var(--s-8);
+    margin-top: var(--s-7);
     padding-top: var(--s-4);
     border-top: 1px solid var(--line);
     font-size: var(--t-sm);

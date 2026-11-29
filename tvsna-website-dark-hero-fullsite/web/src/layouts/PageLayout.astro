@@ -1,41 +1,39 @@
 ---
 import BaseLayout from './BaseLayout.astro';
+import PageHero from '../components/layout/PageHero.astro';
 
+/*
+  Layout for inner pages: the shared dark banner (PageHero) followed by the
+  page body on the warm sunk background.
+
+  Pass `overlap` when the page's first block should be pulled up over the
+  banner — give that block the global `lift` class. Buttons for the banner go
+  in the `hero` slot, a right-hand banner column in `hero-aside`.
+*/
 interface Props {
+  /** Document title; also the <h1> unless `heading` is given. */
   title: string;
+  heading?: string;
   kicker?: string;
   lead?: string;
   description?: string;
   noindex?: boolean;
+  trust?: string[];
+  overlap?: boolean;
+  glow?: 'paddy' | 'terra';
 }
 
-const { title, kicker, lead, description, noindex } = Astro.props;
+const { title, heading, kicker, lead, description, noindex, trust, overlap, glow } = Astro.props;
+const hasHeroActions = Astro.slots.has('hero');
+const hasHeroAside = Astro.slots.has('hero-aside');
 ---
 
 <BaseLayout title={title} description={description ?? lead} noindex={noindex}>
-  <div class="pagehead">
-    <div class="container">
-      {kicker && <p class="kicker">{kicker}</p>}
-      <h1>{title}</h1>
-      {lead && <p class="lead measure pagehead__lead">{lead}</p>}
-    </div>
+  <PageHero title={heading ?? title} kicker={kicker} lead={lead} trust={trust} overlap={overlap} glow={glow}>
+    {hasHeroActions && <Fragment slot="actions"><slot name="hero" /></Fragment>}
+    {hasHeroAside && <Fragment slot="aside"><slot name="hero-aside" /></Fragment>}
+  </PageHero>
+  <div class="page-body">
+    <slot />
   </div>
-  <slot />
 </BaseLayout>
-
-<style>
-  .pagehead {
-    background: var(--surface-sunk);
-    border-bottom: 1px solid var(--line);
-    padding-block: clamp(var(--s-7), 5vw, var(--s-8));
-  }
-
-  .pagehead h1 {
-    margin-top: var(--s-3);
-    max-width: 20ch;
-  }
-
-  .pagehead__lead {
-    margin-top: var(--s-4);
-  }
-</style>

@@ -170,6 +170,11 @@ a:hover {
   color: var(--gold-light);
 }
 
+/* `hidden` always wins, even over components that set display (e.g. .btn). */
+[hidden] {
+  display: none !important;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -390,15 +395,26 @@ html:not([data-auth]) [data-gate~='guest'] {
   padding: var(--s-3);
   background: var(--cream);
   color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
   font-size: var(--t-sm);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 
 .field input:hover,
 .field textarea:hover,
 .field select:hover {
-  border-color: var(--text-muted);
+  border-color: var(--line-strong);
+}
+
+.field input:focus,
+.field textarea:focus,
+.field select:focus {
+  outline: none;
+  background: #fff;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
 }
 
 .field input[readonly] {
@@ -611,6 +627,106 @@ html:not([data-auth]) [data-gate~='guest'] {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: var(--s-5);
+  box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
+}
+
+/* ------------------------------------------------------------------------
+   Page building blocks shared by the inner pages (see PageLayout/PageHero).
+   They follow the Donate and Support pages, which set the house style.
+   ------------------------------------------------------------------------ */
+
+/* Body of an inner page: warm sunk background under the dark banner. */
+.page-body {
+  background: var(--surface-sunk);
+  padding-bottom: var(--s-9);
+}
+
+.page-body > .section:first-child {
+  padding-top: clamp(var(--s-6), 5vw, var(--s-8));
+}
+
+/* A first section whose content is pulled up over the banner needs no gap. */
+.page-body > .section:first-child:has(.lift) {
+  padding-top: 0;
+}
+
+/* A block pulled up over the banner. Use with PageLayout's `overlap`. */
+.lift {
+  position: relative;
+  z-index: 2;
+  margin-top: clamp(-6rem, -8vw, -4.5rem);
+}
+
+/* The big white card that holds a page's main content or form. */
+.sheet {
+  background: #fff;
+  border-radius: 22px;
+  padding: clamp(var(--s-5), 4vw, var(--s-7));
+  box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
+}
+
+/* Kicker + heading + optional lead at the top of a section. */
+.section-head {
+  margin-bottom: var(--s-6);
+  max-width: 60ch;
+}
+
+.section-head h2 {
+  margin-top: var(--s-2);
+  font-size: var(--t-2xl);
+}
+
+.section-head p:not(.kicker) {
+  margin-top: var(--s-3);
+  color: var(--text-muted);
+}
+
+/* Rounded square holding a line icon, as on Donate and Support. */
+.icon-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+  background: var(--sandal);
+  color: var(--ragi);
+}
+
+.icon-tile svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+/* Closing call to action on a dark band. */
+.cta-band {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: clamp(var(--s-6), 5vw, var(--s-8));
+  background:
+    radial-gradient(40rem 20rem at 100% 0%, rgb(217 164 65 / 22%), transparent 60%),
+    var(--soil);
+  display: grid;
+  gap: var(--s-4);
+  justify-items: start;
+}
+
+.cta-band h2 {
+  font-size: var(--t-2xl);
+  max-width: 22ch;
+}
+
+.cta-band p {
+  max-width: 52ch;
+  color: #ede2ce;
+}
+
+.cta-band__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
 }
 
 .grid {

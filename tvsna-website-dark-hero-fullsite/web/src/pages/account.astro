@@ -20,13 +20,15 @@ const editable = [
 ];
 ---
 
-<PageLayout title="Your account" kicker="Members" lead="Your profile, how much of it other members can see, and your membership." noindex={true}>
-  <section class="section">
-    <div class="container">
+<PageLayout title="Your account" kicker="Members" lead="Your profile, how much of it other members can see, and your membership." noindex={true} overlap>
+  <section>
+    <div class="container lift">
       <div data-gate="unknown">
-        <div class="gate-loading" aria-hidden="true">
-          <span class="gate-loading__bar"></span>
-          <span class="gate-loading__bar"></span>
+        <div class="sheet">
+          <div class="gate-loading" aria-hidden="true">
+            <span class="gate-loading__bar"></span>
+            <span class="gate-loading__bar"></span>
+          </div>
         </div>
       </div>
 
@@ -64,7 +66,7 @@ const editable = [
 
         <div class="acct">
           <div>
-            <div class="panel">
+            <div class="panel panel--main">
               <div class="panel__head">
                 <h2>Your profile</h2>
                 <button class="btn btn--ghost btn--sm" type="button" id="edit-toggle">Edit</button>
@@ -319,17 +321,19 @@ const editable = [
 
 <style>
   .notice-card {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: var(--s-6);
-    max-width: 56ch;
+    background: #fff;
+    border-radius: 22px;
+    padding: clamp(var(--s-5), 4vw, var(--s-7));
+    box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
+    max-width: 60ch;
   }
 
+  /* "Under review" banner above the profile. */
   .notice-card--flush {
     max-width: none;
     margin-bottom: var(--s-5);
-    background: var(--surface-sunk);
+    padding: var(--s-5);
+    border-left: 4px solid var(--gold);
   }
 
   .notice-card h2 {
@@ -341,7 +345,7 @@ const editable = [
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-3);
-    margin-top: var(--s-4);
+    margin-top: var(--s-5);
   }
 
   .acct {
@@ -352,16 +356,25 @@ const editable = [
 
   @media (min-width: 60rem) {
     .acct {
-      grid-template-columns: 1.6fr 1fr;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
       gap: var(--s-6);
     }
   }
 
   .panel {
-    background: var(--surface-raised);
+    background: #fff;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     padding: var(--s-5);
+    box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
+  }
+
+  /* The profile is the page's main card, styled like the Support form. */
+  .panel--main {
+    border: 0;
+    border-radius: 22px;
+    padding: clamp(var(--s-5), 4vw, var(--s-7));
+    box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
   }
 
   .panel + .panel {
@@ -372,22 +385,29 @@ const editable = [
     font-size: var(--t-lg);
   }
 
+  .panel--main h2 {
+    font-size: var(--t-xl);
+  }
+
   .panel__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--s-3);
-    margin-bottom: var(--s-4);
+    margin-bottom: var(--s-5);
+    padding-bottom: var(--s-4);
+    border-bottom: 1px solid var(--line);
   }
 
   .panel--danger {
     border-color: #e0c4ba;
     background: #fdf6f3;
+    box-shadow: none;
   }
 
   .facts {
     display: grid;
-    gap: var(--s-4);
+    gap: var(--s-5) var(--s-4);
     grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   }
 
@@ -401,6 +421,65 @@ const editable = [
   .facts dd {
     margin: 2px 0 0;
     font-size: var(--t-sm);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  /* Form controls as on the Support page. */
+  .acct .field :is(input, textarea) {
+    padding: var(--s-3);
+    background: var(--cream);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+
+  .acct .field :is(input, textarea):hover {
+    border-color: var(--line-strong);
+  }
+
+  .acct .field :is(input, textarea):focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
+  }
+
+  .acct .field input[readonly] {
+    background: var(--surface-sunk);
+    color: var(--text-muted);
+  }
+
+  /* Privacy choices as tiles. */
+  #privacy-form {
+    margin-top: var(--s-4);
+  }
+
+  #privacy-form .choice {
+    padding: var(--s-3);
+    margin-bottom: var(--s-2);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+    font-size: var(--t-sm);
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  #privacy-form .choice:hover {
+    border-color: var(--line-strong);
+  }
+
+  #privacy-form .choice:has(input:checked) {
+    border-color: var(--terra);
+    background: #fdf6ef;
+  }
+
+  #privacy-form .choice input {
+    accent-color: var(--terra);
+  }
+
+  #privacy-form .btn {
+    margin-top: var(--s-2);
   }
 
   .side__note {
@@ -419,5 +498,7 @@ const editable = [
     flex-wrap: wrap;
     gap: var(--s-3);
     margin-top: var(--s-5);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
   }
 </style>

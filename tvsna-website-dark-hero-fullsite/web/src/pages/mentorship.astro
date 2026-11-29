@@ -6,9 +6,11 @@ import PageLayout from '../layouts/PageLayout.astro';
   title="Mentorship"
   kicker="For members"
   lead="Members who will give their time, and members looking for someone who has already walked the road they are on."
+  trust={['Offer your time', 'Ask for guidance', 'Members only']}
+  overlap
 >
-  <section class="section">
-    <div class="container">
+  <section class="section gates">
+    <div class="container lift">
       <div data-gate="unknown">
         <div class="gate-loading" aria-hidden="true">
           <span class="gate-loading__bar"></span><span class="gate-loading__bar"></span>
@@ -16,7 +18,7 @@ import PageLayout from '../layouts/PageLayout.astro';
       </div>
 
       <div data-gate="guest">
-        <div class="pitch">
+        <div class="pitch sheet">
           <h2>Mentorship is for members</h2>
           <p>
             Students heading into a field where a member already works.
@@ -32,14 +34,14 @@ import PageLayout from '../layouts/PageLayout.astro';
       </div>
 
       <div data-gate="pending">
-        <div class="pitch">
+        <div class="pitch sheet">
           <h2>Once your application is approved</h2>
           <p>The mentorship board opens as soon as your application has been reviewed.</p>
         </div>
       </div>
 
       <div data-gate="unpaid">
-        <div class="pitch">
+        <div class="pitch sheet">
           <h2>Activate your membership</h2>
           <p>Your application is approved — one step left.</p>
           <p class="pitch__cta">
@@ -49,7 +51,7 @@ import PageLayout from '../layouts/PageLayout.astro';
       </div>
 
       <div data-gate="member">
-        <div class="board">
+        <div class="board sheet">
           <div>
             <div class="tabs" role="group" aria-label="Filter">
               <button class="tab tab--on" type="button" data-filter="all">Everyone</button>
@@ -275,16 +277,18 @@ import PageLayout from '../layouts/PageLayout.astro';
 </script>
 
 <style>
-  .pitch {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
+  .gates :global(.gate-loading) {
     padding: var(--s-6);
-    max-width: 58ch;
+    background: #fff;
+    border-radius: 22px;
+  }
+
+  .pitch {
+    max-width: 62ch;
   }
 
   .pitch h2 {
-    font-size: var(--t-xl);
+    font-size: var(--t-2xl);
     margin-bottom: var(--s-3);
   }
 
@@ -349,11 +353,12 @@ import PageLayout from '../layouts/PageLayout.astro';
   }
 
   .entries :global(.entry) {
-    background: var(--surface-raised);
+    background: #fff;
     border: 1px solid var(--line);
     border-left: 3px solid var(--line-strong);
     border-radius: var(--radius-lg);
     padding: var(--s-5);
+    box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
   }
 
   .entries :global(.entry--offer) {
@@ -402,14 +407,13 @@ import PageLayout from '../layouts/PageLayout.astro';
   }
 
   .panel {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
+    background: var(--surface-sunk);
     border-radius: var(--radius-lg);
     padding: var(--s-5);
   }
 
   .panel h2 {
-    font-size: var(--t-lg);
+    font-size: var(--t-xl);
     margin-bottom: var(--s-4);
   }
 

@@ -1,5 +1,5 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+import PageLayout from '../layouts/PageLayout.astro';
 
 /*
   Request support.
@@ -159,29 +159,19 @@ const icon = (paths: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 ---
 
-<BaseLayout
+<PageLayout
   title="Request support"
+  heading="How can we help?"
+  kicker="We look after our own"
+  lead="Education, medical, employment or anything else — tell us in one short form and it goes straight to the committee that handles it, in confidence."
   description="Education, medical, employment and other assistance for our community. One short, confidential form — no account needed."
+  trust={promises.map((p) => p.title)}
+  overlap
 >
-  <!-- ================================================================ hero -->
-  <section class="hero on-dark">
-    <div class="container hero__inner">
-      <p class="kicker">We look after our own</p>
-      <h1>How can we help?</h1>
-      <p class="hero__lead">
-        Education, medical, employment or anything else — tell us in one short
-        form and it goes straight to the committee that handles it, in confidence.
-      </p>
-      <ul class="hero__trust">
-        {promises.map((p) => <li><Fragment set:html={check} />{p.title}</li>)}
-      </ul>
-    </div>
-  </section>
-
   <!-- ================================================================ form -->
   <section class="main">
     <div class="container main__inner">
-      <div class="card">
+      <div class="sheet lift">
         <form id="support-form" class="sform" novalidate aria-label="Request support">
           <!-- Step 1 -->
           <section class="step" data-step="1" aria-labelledby="s1-h">
@@ -346,7 +336,7 @@ const icon = (paths: string) =>
       </aside>
     </div>
   </section>
-</BaseLayout>
+</PageLayout>
 
 <script>
   import { wireSupportForm } from '../lib/publicForms';
@@ -442,79 +432,7 @@ const icon = (paths: string) =>
 </script>
 
 <style>
-  /* ------------------------------------------------------------ hero */
-  .hero {
-    position: relative;
-    overflow: hidden;
-    background:
-      radial-gradient(55rem 28rem at 90% 0%, rgb(217 164 65 / 22%), transparent 60%),
-      radial-gradient(40rem 26rem at -10% 120%, rgb(63 107 74 / 40%), transparent 60%),
-      var(--soil);
-    padding-block: clamp(var(--s-7), 6vw, var(--s-9)) clamp(7rem, 10vw, 9rem);
-  }
-
-  .hero::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: radial-gradient(circle, rgb(232 199 126 / 15%) 1.4px, transparent 1.6px);
-    background-size: 26px 26px;
-    mask-image: linear-gradient(100deg, #000 0%, transparent 55%);
-    pointer-events: none;
-  }
-
-  .hero__inner {
-    position: relative;
-    z-index: 1;
-  }
-
-  .hero h1 {
-    margin-top: var(--s-3);
-    font-size: clamp(2.25rem, 1.7rem + 2.6vw, 3.75rem);
-    max-width: 16ch;
-  }
-
-  .hero__lead {
-    margin-top: var(--s-4);
-    max-width: 52ch;
-    font-size: var(--t-lg);
-    line-height: var(--leading-snug);
-    color: #ede2ce;
-  }
-
-  .hero__trust {
-    list-style: none;
-    padding: 0;
-    margin: var(--s-5) 0 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-2) var(--s-5);
-    font-size: var(--t-sm);
-    color: #ede2ce;
-  }
-
-  .hero__trust li {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-  }
-
-  .hero__trust :global(svg) {
-    flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    padding: 2px;
-    border-radius: 50%;
-    background: rgb(217 164 65 / 20%);
-    color: var(--gold-light);
-  }
-
   /* ------------------------------------------------------------ layout */
-  .main {
-    padding-bottom: var(--s-9);
-    background: var(--surface-sunk);
-  }
-
   .main__inner {
     display: grid;
     gap: var(--s-6);
@@ -526,16 +444,6 @@ const icon = (paths: string) =>
       grid-template-columns: minmax(0, 1fr) 20rem;
       gap: var(--s-7);
     }
-  }
-
-  .card {
-    position: relative;
-    z-index: 2;
-    margin-top: clamp(-6rem, -8vw, -4.5rem);
-    background: #fff;
-    border-radius: 22px;
-    padding: clamp(var(--s-5), 4vw, var(--s-7));
-    box-shadow: 0 30px 70px -35px rgb(31 23 16 / 45%), 0 0 0 1px var(--line);
   }
 
   /* ------------------------------------------------------------ steps */

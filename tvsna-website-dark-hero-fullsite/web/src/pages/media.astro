@@ -39,10 +39,11 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
   title="Media"
   kicker="Albums and publications"
   lead="Photographs from chapter gatherings and national programmes."
+  overlap
 >
-  <section class="section">
+  <section class="section feed-wrap">
     <div class="container">
-      <div data-albums-feed>
+      <div class="lift" data-albums-feed>
       {
         publicAlbums.length > 0 ? (
           <ul class="albums">
@@ -69,7 +70,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
             ))}
           </ul>
         ) : (
-          <div class="empty">
+          <div class="empty sheet">
             <h2>The albums are being put together</h2>
             <p>
               We are collecting photographs from the chapters and from the 2026
@@ -86,12 +87,17 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
       }
       </div>
 
-      <section class="other">
-        <h2>Publications</h2>
-        <p>
-          Newsletters, annual reports and committee minutes are kept with the
-          <a href="/resources/">member resources</a>.
-        </p>
+      <section class="other card">
+        <span class="icon-tile" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13.5"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20"/><path d="M8.5 8.5h7M8.5 12h5"/></svg>
+        </span>
+        <div>
+          <h2>Publications</h2>
+          <p>
+            Newsletters, annual reports and committee minutes are kept with the
+            <a href="/resources/">member resources</a>.
+          </p>
+        </div>
       </section>
     </div>
   </section>
@@ -155,13 +161,28 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
 
   .album a {
     display: block;
+    height: 100%;
+    padding: var(--s-3) var(--s-3) var(--s-5);
+    background: #fff;
+    border-radius: 18px;
+    box-shadow: 0 24px 50px -34px rgb(31 23 16 / 50%), 0 0 0 1px var(--line);
     text-decoration: none;
     color: inherit;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .album a:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 30px 60px -34px rgb(31 23 16 / 55%), 0 0 0 1px var(--line-strong);
+  }
+
+  .album a > :not(.album__cover) {
+    padding-inline: var(--s-2);
   }
 
   .album__cover {
     aspect-ratio: 3 / 2;
-    border-radius: var(--radius-lg);
+    border-radius: 12px;
     overflow: hidden;
     background: var(--surface-sunk);
     margin-bottom: var(--s-4);
@@ -211,9 +232,6 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
   }
 
   .empty {
-    background: var(--surface-sunk);
-    border-radius: var(--radius-lg);
-    padding: var(--s-6);
     max-width: 62ch;
   }
 
@@ -228,13 +246,23 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'n
 
 
   .other {
-    margin-top: var(--s-8);
-    padding-top: var(--s-5);
-    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-4);
+    margin-top: var(--s-7);
+    max-width: 62ch;
   }
 
   .other h2 {
     font-size: var(--t-lg);
     margin-bottom: var(--s-2);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .album a,
+    .album a:hover {
+      transition: none;
+      transform: none;
+    }
   }
 </style>

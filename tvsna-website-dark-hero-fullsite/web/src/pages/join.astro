@@ -8,17 +8,21 @@ import { tiers } from '../config/membership';
   kicker="Join the Sangam"
   lead="Tell us about your family. A member of the committee reviews every application — you are not charged anything at this stage."
   description="Apply to join Vokkaliga Mahajana Sangam North America. Membership is open to Tamil Nadu Vokkaliga families across the US, Canada and India."
+  trust={['Nothing is charged now', 'Reviewed by the committee', 'Your address is never shown']}
+  overlap
 >
-  <section class="section">
-    <div class="container container-narrow">
-      <div data-gate="member pending" class="already">
-        <p class="status" data-tone="info">
-          You are already signed in. <a href="/account/">Go to your account</a>.
-        </p>
+  <section>
+    <div class="container join">
+      <div data-gate="member pending">
+        <div class="sheet lift already">
+          <p class="status" data-tone="info">
+            You are already signed in. <a href="/account/">Go to your account</a>.
+          </p>
+        </div>
       </div>
 
       <div data-gate="guest rejected unknown">
-        <form id="join-form" class="card" novalidate>
+        <form id="join-form" class="sheet lift" novalidate>
           <p class="status" data-form-status hidden></p>
 
           <fieldset class="group">
@@ -180,11 +184,50 @@ import { tiers } from '../config/membership';
             </div>
           </fieldset>
 
-          <button class="btn btn--primary" type="submit">Submit application</button>
-          <p class="foot">
-            Already applied? <a href="/login/">Sign in instead</a>.
-          </p>
+          <div class="join__foot">
+            <button class="btn btn--primary join__submit" type="submit">Submit application</button>
+            <p class="foot">
+              Already applied? <a href="/login/">Sign in instead</a>.
+            </p>
+          </div>
         </form>
+
+        <aside class="rail" aria-label="About applying">
+          <div>
+            <h2 class="rail__h">How joining works</h2>
+            <ol class="timeline">
+              <li><strong>Apply</strong><span>Fill in this form. Nothing is charged.</span></li>
+              <li><strong>Verify your email</strong><span>Click the link we send you, so the committee can see your application.</span></li>
+              <li><strong>Committee review</strong><span>A committee member checks every application, usually within a week.</span></li>
+              <li><strong>Activate</strong><span>Once approved, choose your membership and the directory opens.</span></li>
+            </ol>
+          </div>
+
+          <ul class="promises">
+            <li class="promise">
+              <span class="icon-tile" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+              </span>
+              <span>
+                <strong>Private by design</strong>
+                <span>Your street address, postcode and children's details are never shown in the directory.</span>
+              </span>
+            </li>
+            <li class="promise">
+              <span class="icon-tile" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5h4l10-10-4-4-10 10Z"/><path d="m13 7 4 4"/></svg>
+              </span>
+              <span>
+                <strong>Change your mind any time</strong>
+                <span>Update your details and directory privacy from your account.</span>
+              </span>
+            </li>
+          </ul>
+
+          <p class="rail__alt">
+            <a href="/membership/#compare">Compare memberships</a> · <a href="/contact/">Questions?</a>
+          </p>
+        </aside>
       </div>
     </div>
   </section>
@@ -415,21 +458,79 @@ import { tiers } from '../config/membership';
     color: var(--text-muted);
   }
 
+  /* ------------------------------------------------------------ layout */
+  .join {
+    display: grid;
+    gap: var(--s-6);
+    align-items: start;
+  }
+
+  @media (min-width: 64rem) {
+    .join {
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      gap: var(--s-7);
+    }
+  }
+
+  .already {
+    max-width: 60ch;
+  }
+
+  .already .status {
+    margin: 0;
+  }
+
+  /* ------------------------------------------------------------ sections */
+  #join-form {
+    counter-reset: group;
+  }
+
   .group {
     border: 0;
     padding: 0;
-    margin: 0 0 var(--s-7);
+    margin: 0;
+    min-width: 0;
+    counter-increment: group;
+  }
+
+  .group + .group {
+    margin-top: var(--s-6);
+    padding-top: var(--s-6);
+    border-top: 1px dashed var(--line);
   }
 
   .group legend {
-    font-family: var(--font-display);
-    font-size: var(--t-lg);
-    color: var(--text);
-    padding: 0;
-    margin-bottom: var(--s-4);
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    float: left;
     width: 100%;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: var(--s-2);
+    padding: 0;
+    margin-bottom: var(--s-5);
+    font-family: var(--font-display);
+    font-size: var(--t-xl);
+    color: var(--text);
+  }
+
+  .group legend + * {
+    clear: both;
+  }
+
+  /* Numbered badges, as on the Support form. */
+  .group legend::before {
+    content: counter(group);
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--surface-sunk);
+    border: 1.5px solid var(--line-strong);
+    font-family: var(--font-sans);
+    font-size: var(--t-sm);
+    font-weight: 600;
+    color: var(--text-muted);
   }
 
   .group__intro {
@@ -439,17 +540,184 @@ import { tiers } from '../config/membership';
     max-width: 58ch;
   }
 
+  /* ------------------------------------------------------------ controls */
+  .join .field :is(input, textarea, select) {
+    padding: var(--s-3);
+    background: var(--cream);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+
+  .join .field :is(input, textarea, select):hover {
+    border-color: var(--line-strong);
+  }
+
+  .join .field :is(input, textarea, select):focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
+  }
+
+  /* Directory privacy choices as tiles. */
+  .group .choice {
+    padding: var(--s-3) var(--s-4);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .group .choice + .choice {
+    margin-top: var(--s-2);
+  }
+
+  .group .choice:hover {
+    border-color: var(--line-strong);
+  }
+
+  .group .choice:has(input:checked) {
+    border-color: var(--terra);
+    background: #fdf6ef;
+  }
+
+  .group .choice input {
+    accent-color: var(--terra);
+  }
+
   .choice__note {
     font-size: var(--t-sm);
     color: var(--text-muted);
   }
 
+  .join__foot {
+    margin-top: var(--s-6);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: var(--s-3);
+  }
+
+  .join__submit {
+    justify-self: start;
+    min-height: 3.25rem;
+    padding-inline: var(--s-6);
+    font-weight: 600;
+  }
+
+  @media (max-width: 34rem) {
+    .join__submit {
+      justify-self: stretch;
+      justify-content: center;
+    }
+  }
+
   .foot {
-    margin-top: var(--s-4);
     font-size: var(--t-sm);
   }
 
-  .already {
-    max-width: 52ch;
+  /* ------------------------------------------------------------ rail */
+  .rail {
+    display: grid;
+    gap: var(--s-6);
+  }
+
+  @media (min-width: 64rem) {
+    .rail {
+      position: sticky;
+      top: 6rem;
+      padding-top: var(--s-6);
+    }
+  }
+
+  .rail__h {
+    font-size: var(--t-lg);
+    margin-bottom: var(--s-4);
+  }
+
+  .timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    counter-reset: t;
+    display: grid;
+  }
+
+  .timeline li {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding: 0 0 var(--s-5) var(--s-7);
+    counter-increment: t;
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .timeline li:last-child {
+    padding-bottom: 0;
+  }
+
+  .timeline li::before {
+    content: counter(t);
+    position: absolute;
+    left: 0;
+    top: -2px;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--gold);
+    color: var(--soil);
+    font-weight: 600;
+    font-size: var(--t-xs);
+  }
+
+  .timeline li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: calc(0.875rem - 1px);
+    top: 1.85rem;
+    bottom: 0.25rem;
+    border-left: 2px dotted var(--line-strong);
+  }
+
+  .timeline strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .promises {
+    list-style: none;
+    margin: 0;
+    padding: var(--s-5);
+    display: grid;
+    gap: var(--s-4);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  .promise {
+    display: flex;
+    gap: var(--s-3);
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .promise > span:last-child {
+    display: grid;
+    gap: 2px;
+  }
+
+  .promise strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .rail__alt {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
   }
 </style>

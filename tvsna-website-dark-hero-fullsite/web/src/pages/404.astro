@@ -1,36 +1,99 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHero from '../components/layout/PageHero.astro';
+
+const links = [
+  { href: '/', label: 'Home', body: 'Start from the beginning.' },
+  { href: '/about/', label: 'About VMSNA', body: 'Who we are and how we work.' },
+  { href: '/membership/', label: 'Membership', body: 'Join the Sangam.' },
+  { href: '/events/', label: 'Events', body: 'Gatherings across the chapters.' },
+  { href: '/contact/', label: 'Contact us', body: 'Ask us anything.' },
+];
 ---
 
 <BaseLayout title="Page not found" description="That page does not exist." noindex={true}>
-  <section class="section">
-    <div class="container nf">
-      <p class="kicker">404</p>
-      <h1>We could not find that page</h1>
-      <p class="lead">
-        The link may be out of date, or the page may have moved when we rebuilt
-        the site.
-      </p>
-      <ul class="where">
-        <li><a href="/">Home</a></li>
-        <li><a href="/about/">About VMSNA</a></li>
-        <li><a href="/membership/">Membership</a></li>
-        <li><a href="/events/">Events</a></li>
-        <li><a href="/contact/">Contact us</a></li>
-      </ul>
-    </div>
-  </section>
+  <PageHero
+    kicker="404"
+    title="We could not find that page"
+    lead="The link may be out of date, or the page may have moved when we rebuilt the site."
+    overlap
+  />
+
+  <div class="page-body">
+    <section class="section">
+      <div class="container">
+        <ul class="where lift">
+          {
+            links.map((l) => (
+              <li>
+                <a class="card where__card" href={l.href}>
+                  <strong>{l.label}</strong>
+                  <span>{l.body}</span>
+                  <span class="where__go" aria-hidden="true">→</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+  </div>
 </BaseLayout>
 
 <style>
-  .nf { max-width: 52ch; }
-  .nf h1 { margin-block: var(--s-3) var(--s-4); }
   .where {
     list-style: none;
     padding: 0;
-    margin: var(--s-6) 0 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-2) var(--s-5);
+    margin-inline: 0;
+    margin-bottom: 0;
+    display: grid;
+    gap: var(--s-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  }
+
+  .where__card {
+    position: relative;
+    display: grid;
+    gap: var(--s-1);
+    height: 100%;
+    padding-right: var(--s-7);
+    color: var(--text-body);
+    text-decoration: none;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+
+  .where__card:hover {
+    border-color: var(--terra);
+    transform: translateY(-2px);
+  }
+
+  .where__card strong {
+    font-family: var(--font-display);
+    font-size: var(--t-lg);
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .where__card span {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .where__go {
+    position: absolute;
+    right: var(--s-5);
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--terra);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .where__card {
+      transition: none;
+    }
+
+    .where__card:hover {
+      transform: none;
+    }
   }
 </style>

@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import RecapAlbum from '../../components/events/RecapAlbum.astro';
+import PageHero from '../../components/layout/PageHero.astro';
 
 /*
   Detail page for events managed from /admin/events/ (Firestore), addressed as
@@ -15,42 +16,50 @@ import RecapAlbum from '../../components/events/RecapAlbum.astro';
 ---
 
 <BaseLayout title="Event" description="An event from Vokkaliga Mahajana Sangam North America.">
-  <article class="section">
-    <div class="container container-narrow" data-event>
-      <p class="back"><a href="/events/">&larr; All events</a></p>
-
-      <div data-state="loading">
-        <p class="muted">Loading event…</p>
-      </div>
-
-      <div data-state="missing" hidden>
-        <h1>Event not found</h1>
-        <p class="lead">
-          This event may have been removed, or the link is incomplete.
-          <a href="/events/">See all events</a>.
-        </p>
-      </div>
-
-      <div data-state="ok" hidden>
-        <p class="notice" data-notice hidden></p>
-        <p class="kicker" data-kicker></p>
-        <h1 data-title></h1>
-
-        <dl class="facts">
+  <div data-event>
+    <!-- The banner's kicker and title are filled in by the script below. -->
+    <PageHero kicker="Event" title="Loading event…" overlap glow="terra">
+      <Fragment slot="actions">
+        <dl class="facts" data-state="ok" hidden>
           <div><dt>When</dt><dd data-when></dd></div>
           <div><dt>Where</dt><dd data-where></dd></div>
         </dl>
+      </Fragment>
+    </PageHero>
 
-        <div class="prose" data-description></div>
+    <div class="page-body">
+      <article class="section body">
+        <div class="container container-narrow">
+          <div class="sheet lift">
+            <p class="back"><a href="/events/">&larr; All events</a></p>
 
-        <p class="cta" data-cta hidden>
-          <a class="btn btn--primary" rel="noopener" data-register>Register for this event</a>
-        </p>
+            <div data-state="loading">
+              <p class="muted">Loading event…</p>
+            </div>
 
-        <RecapAlbum />
-      </div>
+            <div data-state="missing" hidden>
+              <p class="lead">
+                This event may have been removed, or the link is incomplete.
+                <a href="/events/">See all events</a>.
+              </p>
+            </div>
+
+            <div data-state="ok" hidden>
+              <p class="notice" data-notice hidden></p>
+
+              <div class="prose" data-description></div>
+
+              <p class="cta" data-cta hidden>
+                <a class="btn btn--primary" rel="noopener" data-register>Register for this event</a>
+              </p>
+
+              <RecapAlbum />
+            </div>
+          </div>
+        </div>
+      </article>
     </div>
-  </article>
+  </div>
 </BaseLayout>
 
 <script>
@@ -60,7 +69,15 @@ import RecapAlbum from '../../components/events/RecapAlbum.astro';
   const root = document.querySelector<HTMLElement>('[data-event]')!;
   const q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
 
+  // The banner is the shared PageHero, which has no data hooks of its own.
+  const heroTitle = root.querySelector<HTMLElement>('.phero h1')!;
+  const heroKicker = root.querySelector<HTMLElement>('.phero .kicker')!;
+
   function show(state: 'loading' | 'missing' | 'ok') {
+    if (state === 'missing') {
+      heroTitle.textContent = 'Event not found';
+      heroKicker.textContent = 'Events';
+    }
     root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => {
       el.hidden = el.dataset.state !== state;
     });
@@ -91,8 +108,8 @@ import RecapAlbum from '../../components/events/RecapAlbum.astro';
     const past = isPast({ start, end });
 
     document.title = `${d.title} — VMSNA`;
-    q('[data-title]').textContent = d.title;
-    q('[data-kicker]').textContent = `${past ? 'Past event' : 'Upcoming'} · ${d.chapter} chapter`;
+    heroTitle.textContent = d.title;
+    heroKicker.textContent = `${past ? 'Past event' : 'Upcoming'} · ${d.chapter} chapter`;
 
     let when = formatDate(start, 'full');
     if (end && end.getTime() !== start.getTime()) when += ` – ${formatDate(end, 'full')}`;
@@ -159,27 +176,35 @@ import RecapAlbum from '../../components/events/RecapAlbum.astro';
     font-weight: 500;
   }
 
-  h1 { margin-block: var(--s-3) var(--s-5); }
 
   .facts {
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--s-3) var(--s-6);
-    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-    padding-block: var(--s-4);
-    border-block: 1px solid var(--line);
-    margin-bottom: var(--s-5);
+    width: 100%;
+    margin: 0;
+  }
+
+  .facts[hidden] { display: none; }
+
+  .facts > div {
+    padding-left: var(--s-3);
+    border-left: 3px solid var(--gold);
   }
 
   .facts dt {
     font-size: var(--t-xs);
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--gold-light);
   }
 
-  .facts dd { margin: 2px 0 0; }
+  .facts dd {
+    margin: 2px 0 0;
+    color: #ede2ce;
+  }
 
-  .prose { margin-top: var(--s-5); white-space: pre-line; }
+  .prose { white-space: pre-line; }
   .prose :global(p + p) { margin-top: var(--s-4); }
 
   .cta { margin-top: var(--s-6); }

@@ -1,5 +1,5 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageLayout from '../../layouts/PageLayout.astro';
 
 /*
   Where Stripe Checkout returns after a successful gift
@@ -8,34 +8,49 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   The receipt itself is sent by the webhook (functions/src/stripe/donations.ts):
   card gifts straight away, bank transfers once they clear.
 */
+
+const svg = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const next = [
+  {
+    href: '/events/',
+    title: 'See what is coming up',
+    body: 'Chapter gatherings, youth meets and the national convention.',
+    icon: svg('<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  },
+  {
+    href: '/membership/',
+    title: 'Become a member',
+    body: 'Join the directory, the mentorship network and member events.',
+    icon: svg('<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M15.5 6a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.7 2 3 4.4"/>'),
+  },
+  {
+    href: '/contact/?subject=About%20my%20donation',
+    title: 'A question about your gift?',
+    body: 'Write to us — we read every message.',
+    icon: svg('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12Z"/>'),
+  },
+];
+
+const check =
+  '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 ---
 
-<BaseLayout title="Thank you" description="Thank you for supporting VMSNA." noindex={true}>
-  <section class="thanks on-dark">
-    <div class="container container-narrow thanks__inner">
-      <span class="thanks__mark" aria-hidden="true">
-        <svg viewBox="0 0 48 48">
-          <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" stroke-width="2.5" />
-          <path d="m15 24.5 6.2 6.2L33.5 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </span>
-      <p class="kicker">Your gift</p>
-      <h1>Thank you. Your gift has gone through.</h1>
-      <p class="thanks__lead">
-        It will help fund scholarships, the chapters’ youth and language
-        programmes, and support for families in our community.
-      </p>
-    </div>
-  </section>
-
-  <section class="section">
-    <div class="container container-narrow">
-      <div class="receipt">
-        <span class="receipt__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2Z" /><path d="M9 8.5h6M9 12h6" />
-          </svg>
-        </span>
+<PageLayout
+  title="Thank you"
+  heading="Thank you. Your gift has gone through."
+  kicker="Your gift"
+  lead="It will help fund scholarships, the chapters’ youth and language programmes, and support for families in our community."
+  description="Thank you for supporting VMSNA."
+  noindex={true}
+  glow="terra"
+  overlap
+>
+  <section>
+    <div class="container">
+      <div class="sheet lift receipt">
+        <span class="receipt__badge" set:html={check} />
         <div>
           <h2>Your receipt is on its way</h2>
           <p>
@@ -51,114 +66,57 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
         </div>
       </div>
 
-      <h2 class="next__h">While you are here</h2>
-      <div class="next">
-        <a class="next__card" href="/events/">
-          <h3>See what is coming up</h3>
-          <p>Chapter gatherings, youth meets and the national convention.</p>
-        </a>
-        <a class="next__card" href="/membership/">
-          <h3>Become a member</h3>
-          <p>Join the directory, the mentorship network and member events.</p>
-        </a>
-        <a class="next__card" href="/contact/?subject=About%20my%20donation">
-          <h3>A question about your gift?</h3>
-          <p>Write to us — we read every message.</p>
-        </a>
+      <div class="section-head next__head">
+        <p class="kicker">Keep in touch</p>
+        <h2>While you are here</h2>
       </div>
+      <ul class="next">
+        {
+          next.map((n) => (
+            <li>
+              <a class="next__card" href={n.href}>
+                <span class="icon-tile" set:html={n.icon} />
+                <strong>{n.title}</strong>
+                <span>{n.body}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
     </div>
   </section>
-</BaseLayout>
+</PageLayout>
 
 <style>
-  .thanks {
-    position: relative;
-    overflow: hidden;
-    text-align: center;
-    background:
-      radial-gradient(40rem 22rem at 50% -10%, rgb(217 164 65 / 28%), transparent 65%),
-      var(--soil);
-    padding-block: clamp(var(--s-8), 8vw, var(--s-9));
-  }
-
-  .thanks::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: radial-gradient(circle, rgb(232 199 126 / 14%) 1.4px, transparent 1.6px);
-    background-size: 26px 26px;
-    mask-image: radial-gradient(ellipse at center, transparent 30%, #000 85%);
-    pointer-events: none;
-  }
-
-  .thanks__inner {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    justify-items: center;
-  }
-
-  .thanks__mark {
-    display: block;
-    width: 4.5rem;
-    height: 4.5rem;
-    margin-bottom: var(--s-5);
-    color: var(--gold-light);
-    animation: pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
-  }
-
-  .thanks__mark svg {
-    width: 100%;
-    height: 100%;
-  }
-
-  @keyframes pop {
-    from {
-      transform: scale(0.6);
-      opacity: 0;
-    }
-    to {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-
-  .thanks h1 {
-    margin-top: var(--s-3);
-    max-width: 18ch;
-    font-size: clamp(2.25rem, 1.7rem + 2.4vw, 3.5rem);
-  }
-
-  .thanks__lead {
-    margin-top: var(--s-4);
-    max-width: 46ch;
-    font-size: var(--t-lg);
-    color: #ede2ce;
-  }
-
   .receipt {
+    max-width: 48rem;
     display: grid;
-    grid-template-columns: 3rem 1fr;
-    gap: var(--s-4);
-    padding: var(--s-6);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface-raised);
+    grid-template-columns: auto 1fr;
+    gap: var(--s-5);
+    align-items: start;
   }
 
-  .receipt__icon {
+  @media (max-width: 34rem) {
+    .receipt {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .receipt__badge {
     display: grid;
     place-items: center;
-    width: 3rem;
-    height: 3rem;
-    border-radius: var(--radius);
-    background: #f6e9dc;
-    color: var(--terra-dark);
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: var(--paddy);
+    color: #fff;
+    box-shadow: 0 0 0 8px rgb(63 107 74 / 12%);
+    animation: pop 0.45s ease;
   }
 
-  .receipt__icon svg {
-    width: 1.5rem;
-    height: 1.5rem;
+  .receipt__badge :global(svg) {
+    width: 1.75rem;
+    height: 1.75rem;
   }
 
   .receipt h2 {
@@ -166,59 +124,91 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   }
 
   .receipt p {
-    margin-top: var(--s-2);
+    margin-top: var(--s-3);
   }
 
-  .receipt__note {
+  .receipt .receipt__note {
+    margin-top: var(--s-4);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
     font-size: var(--t-sm);
     color: var(--text-muted);
   }
 
-  .next__h {
-    margin-top: var(--s-7);
-    font-size: var(--t-xl);
+  .next__head {
+    margin-top: var(--s-8);
+    margin-bottom: var(--s-5);
   }
 
   .next {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: grid;
     gap: var(--s-3);
-    margin-top: var(--s-4);
     grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   }
 
+  .next li {
+    display: flex;
+  }
+
   .next__card {
-    display: block;
+    display: grid;
+    align-content: start;
+    gap: var(--s-2);
+    width: 100%;
     padding: var(--s-5);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    background: var(--surface-raised);
+    background: #fff;
+    box-shadow: 0 14px 34px -28px rgb(31 23 16 / 45%);
     text-decoration: none;
-    color: var(--text-body);
-    transition: border-color 0.15s, transform 0.15s;
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
   }
 
   .next__card:hover {
     border-color: var(--terra);
     transform: translateY(-2px);
+    box-shadow: 0 12px 24px -18px rgb(31 23 16 / 50%);
   }
 
-  .next__card h3 {
+  .next__card .icon-tile {
+    margin-bottom: var(--s-2);
+  }
+
+  .next__card strong {
+    font-family: var(--font-display);
     font-size: var(--t-lg);
+    font-weight: 400;
     color: var(--text);
   }
 
-  .next__card p {
-    margin-top: var(--s-2);
-    font-size: var(--t-sm);
+  @keyframes pop {
+    0% {
+      transform: scale(0.4);
+      opacity: 0;
+    }
+    70% {
+      transform: scale(1.12);
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .thanks__mark {
+    .receipt__badge {
       animation: none;
     }
 
-    .next__card {
+    .next__card,
+    .next__card:hover {
       transition: none;
+      transform: none;
     }
   }
 </style>
