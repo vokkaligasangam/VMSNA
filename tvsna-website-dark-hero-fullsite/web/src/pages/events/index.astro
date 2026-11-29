@@ -1,35 +1,35 @@
 ---
 import { getCollection } from 'astro:content';
 import PageLayout from '../../layouts/PageLayout.astro';
+import { partition, formatRange, type FeedEvent } from '../../lib/events';
 
 /*
-  Events sort themselves. Anything whose end date has passed moves to the
+  Events sort themselves. Anything whose last day has passed moves to the
   archive automatically, so the page cannot drift into advertising a date that
   has already gone by — which is what happened to the previous site.
+
+  Two sources: Markdown in src/content/events (rendered here at build time)
+  and events managed from /admin/events/ (Firestore). The script below fetches
+  the Firestore ones and re-renders both lists from the merged set with the
+  same markup. If that fetch fails, the build-time lists simply stay.
 */
-const now = new Date();
-const published = (await getCollection('events')).filter((e) => !e.data.draft);
+const staticEvents: FeedEvent[] = (await getCollection('events'))
+  .filter((e) => !e.data.draft)
+  .map((e) => ({
+    id: e.id,
+    href: `/events/${e.id}/`,
+    title: e.data.title,
+    start: e.data.start,
+    end: e.data.end,
+    location: e.data.location,
+    chapter: e.data.chapter,
+    summary: e.data.summary,
+    registrationUrl: e.data.registrationUrl,
+    recap: e.data.recap,
+    source: 'content',
+  }));
 
-const upcoming = published
-  .filter((e) => (e.data.end ?? e.data.start) >= now)
-  .sort((a, b) => a.data.start.getTime() - b.data.start.getTime());
-
-const past = published
-  .filter((e) => (e.data.end ?? e.data.start) < now)
-  .sort((a, b) => b.data.start.getTime() - a.data.start.getTime());
-
-// Frontmatter dates are calendar dates parsed as UTC midnight; format them in
-// UTC or a build machine west of Greenwich shows the day before.
-const range = (e: (typeof published)[number]) => {
-  const opts: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' };
-  if (!e.data.end) return e.data.start.toLocaleDateString('en-US', opts);
-  const sameMonth =
-    e.data.start.getUTCMonth() === e.data.end.getUTCMonth() &&
-    e.data.start.getUTCFullYear() === e.data.end.getUTCFullYear();
-  return sameMonth
-    ? `${e.data.start.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}–${e.data.end.getUTCDate()}, ${e.data.end.getUTCFullYear()}`
-    : `${e.data.start.toLocaleDateString('en-US', opts)} – ${e.data.end.toLocaleDateString('en-US', opts)}`;
-};
+const { upcoming, past } = partition(staticEvents);
 ---
 
 <PageLayout
@@ -38,7 +38,7 @@ const range = (e: (typeof published)[number]) => {
   lead="Chapter evenings, youth meets, service days and our national gatherings."
 >
   <section class="section">
-    <div class="container">
+    <div class="container" data-events-feed>
       <h2>Upcoming</h2>
       {
         upcoming.length > 0 ? (
@@ -46,19 +46,19 @@ const range = (e: (typeof published)[number]) => {
             {upcoming.map((e) => (
               <li class="row">
                 <div class="row__when">
-                  <span class="row__date">{range(e)}</span>
-                  <span class="row__where">{e.data.location}</span>
+                  <span class="row__date">{formatRange(e)}</span>
+                  <span class="row__where">{e.location}</span>
                 </div>
                 <div>
-                  <h3><a href={`/events/${e.id}/`}>{e.data.title}</a></h3>
-                  <p class="row__summary">{e.data.summary}</p>
-                  <p class="row__chapter">{e.data.chapter} chapter</p>
+                  <h3><a href={e.href}>{e.title}</a></h3>
+                  <p class="row__summary">{e.summary}</p>
+                  <p class="row__chapter">{e.chapter} chapter</p>
                 </div>
                 <div class="row__action">
-                  {e.data.registrationUrl ? (
-                    <a class="btn btn--primary btn--sm" href={e.data.registrationUrl} rel="noopener">Register</a>
+                  {e.registrationUrl ? (
+                    <a class="btn btn--primary btn--sm" href={e.registrationUrl} rel="noopener">Register</a>
                   ) : (
-                    <a class="btn btn--ghost btn--sm" href={`/events/${e.id}/`}>Details</a>
+                    <a class="btn btn--ghost btn--sm" href={e.href}>Details</a>
                   )}
                 </div>
               </li>
@@ -84,16 +84,16 @@ const range = (e: (typeof published)[number]) => {
               {past.map((e) => (
                 <li class="row row--past">
                   <div class="row__when">
-                    <span class="row__date">{range(e)}</span>
-                    <span class="row__where">{e.data.location}</span>
+                    <span class="row__date">{formatRange(e)}</span>
+                    <span class="row__where">{e.location}</span>
                   </div>
                   <div>
-                    <h3><a href={`/events/${e.id}/`}>{e.data.title}</a></h3>
-                    <p class="row__summary">{e.data.summary}</p>
+                    <h3><a href={e.href}>{e.title}</a></h3>
+                    <p class="row__summary">{e.summary}</p>
                   </div>
                   <div class="row__action">
-                    <a class="btn btn--ghost btn--sm" href={`/events/${e.id}/`}>
-                      {e.data.recap ? 'Recap' : 'Details'}
+                    <a class="btn btn--ghost btn--sm" href={e.href}>
+                      {e.recap ? 'Recap' : 'Details'}
                     </a>
                   </div>
                 </li>
@@ -104,7 +104,85 @@ const range = (e: (typeof published)[number]) => {
       }
     </div>
   </section>
+
+  <script
+    is:inline
+    type="application/json"
+    id="static-events"
+    set:html={JSON.stringify(staticEvents).replace(/</g, '\\u003c')}
+  />
 </PageLayout>
+
+<script>
+  import { fetchPublicEvents, reviveStatic, partition, formatRange, makeH, type FeedEvent } from '../../lib/events';
+
+  const feed = document.querySelector<HTMLElement>('[data-events-feed]')!;
+
+  async function merge() {
+    const remote = await fetchPublicEvents();
+    if (remote.length === 0) return; // the build-time lists are already complete
+
+    const all = [...reviveStatic(document.getElementById('static-events')!.textContent!), ...remote];
+    const { upcoming, past } = partition(all);
+    const h = makeH(feed);
+
+    const when = (e: FeedEvent) =>
+      h('div', { class: 'row__when' },
+        h('span', { class: 'row__date', text: formatRange(e) }),
+        h('span', { class: 'row__where', text: e.time ? `${e.time} · ${e.location}` : e.location }),
+      );
+
+    const upcomingRow = (e: FeedEvent) =>
+      h('li', { class: e.cancelled ? 'row row--cancelled' : 'row' },
+        when(e),
+        h('div', {},
+          h('h3', {},
+            e.cancelled ? h('span', { class: 'badge', text: 'Cancelled' }) : null,
+            h('a', { href: e.href, text: e.title }),
+          ),
+          h('p', { class: 'row__summary', text: e.summary }),
+          h('p', { class: 'row__chapter', text: `${e.chapter} chapter` }),
+        ),
+        h('div', { class: 'row__action' },
+          !e.cancelled && e.registrationUrl
+            ? h('a', { class: 'btn btn--primary btn--sm', href: e.registrationUrl, rel: 'noopener', text: 'Register' })
+            : h('a', { class: 'btn btn--ghost btn--sm', href: e.href, text: 'Details' }),
+        ),
+      );
+
+    const pastRow = (e: FeedEvent) =>
+      h('li', { class: 'row row--past' },
+        when(e),
+        h('div', {},
+          h('h3', {}, h('a', { href: e.href, text: e.title })),
+          h('p', { class: 'row__summary', text: e.summary }),
+        ),
+        h('div', { class: 'row__action' },
+          h('a', { class: 'btn btn--ghost btn--sm', href: e.href, text: e.recap ? 'Recap' : 'Details' }),
+        ),
+      );
+
+    const nodes: Node[] = [h('h2', { text: 'Upcoming' })];
+    if (upcoming.length > 0) {
+      nodes.push(h('ul', { class: 'list' }, ...upcoming.map(upcomingRow)));
+    } else {
+      // Keep the server-rendered empty state, which carries its links.
+      const empty = feed.querySelector('.empty');
+      if (empty) nodes.push(empty);
+    }
+    if (past.length > 0) {
+      nodes.push(
+        h('section', { class: 'archive' },
+          h('h2', { text: 'Previously' }),
+          h('ul', { class: 'list' }, ...past.map(pastRow)),
+        ),
+      );
+    }
+    feed.replaceChildren(...nodes);
+  }
+
+  merge().catch((error) => console.warn('Could not load events from Firestore', error));
+</script>
 
 <style>
   .list {
@@ -132,6 +210,20 @@ const range = (e: (typeof published)[number]) => {
 
   .row--past {
     color: var(--text-muted);
+  }
+
+  .badge {
+    display: inline-block;
+    margin-right: var(--s-2);
+    padding: 1px var(--s-2);
+    border-radius: 999px;
+    background: var(--terra);
+    color: #fff;
+    font-family: var(--font-sans);
+    font-size: var(--t-xs);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    vertical-align: middle;
   }
 
   .row__when {
@@ -168,6 +260,11 @@ const range = (e: (typeof published)[number]) => {
   .row h3 a:hover {
     color: var(--terra-dark);
     text-decoration: underline;
+  }
+
+  .row--cancelled h3 a,
+  .row--cancelled h3 a:hover {
+    text-decoration: line-through;
   }
 
   .row__summary {

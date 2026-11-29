@@ -490,3 +490,98 @@ describe('albums and photos — admin-managed media', () => {
     await assertSucceeds(deleteDoc(doc(asAdmin(), 'albums/gone')));
   });
 });
+
+describe('events — admin-managed', () => {
+  const ADMIN_UID = 'admin1';
+  const asAdmin = () => asMember(ADMIN_UID, ADMIN);
+
+  function event(overrides = {}) {
+    return {
+      title: 'Sankranti gathering',
+      start: Timestamp.fromDate(new Date('2027-01-16T00:00:00Z')),
+      location: 'Dallas, Texas',
+      description: "Ellu-bella, sugarcane and the children's programme.",
+      chapter: 'South',
+      status: 'draft',
+      createdBy: ADMIN_UID,
+      createdAt: serverTimestamp(),
+      updatedBy: ADMIN_UID,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  before(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const base = { ...event(), createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
+      await setDoc(doc(db, 'events/pub'), { ...base, status: 'published' });
+      await setDoc(doc(db, 'events/can'), { ...base, status: 'cancelled' });
+      await setDoc(doc(db, 'events/drf'), { ...base, status: 'draft' });
+    });
+  });
+
+  it('lets an admin create a draft', async () => {
+    await assertSucceeds(setDoc(doc(asAdmin(), 'events/new1'), event()));
+  });
+
+  it('refuses a non-admin creating an event', async () => {
+    const db = asMember('bob', 'bob@example.com');
+    await assertFails(setDoc(doc(db, 'events/new2'), event({ createdBy: 'bob', updatedBy: 'bob' })));
+  });
+
+  it('refuses an admin attributing the event to someone else', async () => {
+    await assertFails(setDoc(doc(asAdmin(), 'events/new3'), event({ createdBy: 'someone' })));
+  });
+
+  it('refuses unknown fields and bad values', async () => {
+    await assertFails(setDoc(doc(asAdmin(), 'events/b1'), event({ extra: true })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b2'), event({ status: 'live' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b3'), event({ title: '' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b4'), event({ registrationUrl: 'javascript:alert(1)' })));
+    await assertFails(setDoc(doc(asAdmin(), 'events/b5'), event({
+      end: Timestamp.fromDate(new Date('2027-01-15T00:00:00Z')),
+    })));
+  });
+
+  it('lets the public read published and cancelled events, but not drafts', async () => {
+    await assertSucceeds(getDoc(doc(asAnon(), 'events/pub')));
+    await assertSucceeds(getDoc(doc(asAnon(), 'events/can')));
+    await assertFails(getDoc(doc(asAnon(), 'events/drf')));
+  });
+
+  it('allows the public listing query only when it filters out drafts', async () => {
+    await assertSucceeds(getDocs(query(collection(asAnon(), 'events'),
+      where('status', 'in', ['published', 'cancelled']))));
+    await assertFails(getDocs(collection(asAnon(), 'events')));
+  });
+
+  it('lets an admin publish and cancel, keeping the original author', async () => {
+    const db = asAdmin();
+    await assertSucceeds(updateDoc(doc(db, 'events/drf'), {
+      status: 'published', updatedBy: ADMIN_UID, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(db, 'events/drf'), {
+      status: 'cancelled', updatedBy: ADMIN_UID, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(db, 'events/drf'), {
+      createdBy: 'someone', updatedBy: ADMIN_UID, updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('refuses a member editing a published event', async () => {
+    await assertFails(updateDoc(doc(asMember('bob', 'bob@example.com'), 'events/pub'), {
+      title: 'Hijacked', updatedBy: 'bob', updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('lets an admin delete only drafts', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'events/drf2'), {
+        ...event(), createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+    });
+    await assertSucceeds(deleteDoc(doc(asAdmin(), 'events/drf2')));
+    await assertFails(deleteDoc(doc(asAdmin(), 'events/pub')));
+  });
+});
