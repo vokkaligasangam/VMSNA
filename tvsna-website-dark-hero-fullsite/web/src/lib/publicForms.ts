@@ -21,7 +21,10 @@ function setStatus(form: HTMLFormElement, status: Status, message = '') {
     button.disabled = status === 'sending' || status === 'sent';
     if (status === 'sending') button.dataset.label ??= button.textContent ?? '';
     if (status === 'sending') button.textContent = 'Sending…';
-    else if (button.dataset.label) button.textContent = button.dataset.label;
+    else if (button.dataset.label) {
+      button.textContent = button.dataset.label;
+      delete button.dataset.label;
+    }
   }
 
   if (!box) return;
@@ -41,36 +44,59 @@ async function submit(collectionName: string, payload: Record<string, unknown>) 
   });
 }
 
-export function wireHelpForms() {
-  document.querySelectorAll<HTMLFormElement>('form[data-request-type]').forEach((form) => {
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!form.reportValidity()) return;
+/*
+  The single support form (pages/support.astro). The visitor picks a topic with
+  the requestType radios; only that topic's fieldset is enabled, so FormData
+  carries exactly the fields the old per-topic forms sent. On success the form
+  is swapped for a thank-you panel ([data-done]) that can reset back to it.
+*/
+export function wireSupportForm(form: HTMLFormElement, opts: { onReset?: () => void } = {}) {
+  const done = form.parentElement?.querySelector<HTMLElement>('[data-done]');
 
-      const data = Object.fromEntries(new FormData(form).entries());
-      setStatus(form, 'sending');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
 
-      try {
-        await submit('helpRequests', {
-          ...data,
-          requestType: form.dataset.requestType,
-          status: 'pending',
-        });
-        setStatus(
-          form,
-          'sent',
-          'Thank you. Your request has been received and a member of the committee will be in touch.',
-        );
-        form.reset();
-      } catch (error) {
-        console.error('Help request failed', error);
-        setStatus(
-          form,
-          'error',
-          'Sorry — that did not send. Please try again, or email info@vmsna.org directly.',
-        );
+    const type = form.querySelector<HTMLInputElement>('input[name="requestType"]:checked')?.value;
+    if (!type) {
+      setStatus(form, 'error', 'Please choose what you need help with first.');
+      form.querySelector<HTMLInputElement>('input[name="requestType"]')?.focus();
+      return;
+    }
+    if (!form.reportValidity()) return;
+
+    const data = Object.fromEntries(new FormData(form).entries());
+    delete data.requestType;
+    setStatus(form, 'sending');
+
+    try {
+      await submit('helpRequests', { ...data, requestType: type, status: 'pending' });
+      setStatus(form, 'idle');
+      if (done) {
+        const typeLabel = type === 'Other Services' ? 'request' : `${type.toLowerCase()} request`;
+        done.querySelector('[data-done-type]')!.textContent = typeLabel;
+        done.querySelector('[data-done-email]')!.textContent = String(data.email ?? 'your inbox');
+        form.hidden = true;
+        done.hidden = false;
+        done.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        done.focus({ preventScroll: true });
+      } else {
+        setStatus(form, 'sent', 'Thank you. Your request has been received and a member of the committee will be in touch.');
       }
-    });
+      form.reset();
+    } catch (error) {
+      console.error('Help request failed', error);
+      setStatus(form, 'error', 'Sorry — that did not send. Please try again, or email info@vmsna.org directly.');
+    }
+  });
+
+  done?.querySelector('[data-again]')?.addEventListener('click', () => {
+    done.hidden = true;
+    form.hidden = false;
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (button) button.disabled = false;
+    opts.onReset?.();
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    form.querySelector<HTMLInputElement>('input[name="requestType"]')?.focus({ preventScroll: true });
   });
 }
 
