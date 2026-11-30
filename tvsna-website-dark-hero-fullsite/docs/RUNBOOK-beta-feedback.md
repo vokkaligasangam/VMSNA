@@ -42,6 +42,12 @@ Store it as a Functions secret:
 firebase functions:secrets:set GITHUB_FEEDBACK_TOKEN
 ```
 
+Then give the functions read access to that secret. A project owner does this once in the console:
+Secret Manager → `GITHUB_FEEDBACK_TOKEN` → Permissions → Grant access →
+`863778654324-compute@developer.gserviceaccount.com` → **Secret Manager Secret Accessor**.
+
+The function reads the token at run time (`githubToken()` in `functions/src/betaFeedback.ts`) instead of declaring it with `defineSecret()`. A declared secret makes every deploy re-apply this access, which needs `secretmanager.secrets.setIamPolicy` on whoever deploys. Reading at run time means any project editor can deploy the functions.
+
 ### 3. Configuration (optional)
 
 To change where issues go or which beta host the issues link to, set these in `functions/.env`, which is not committed:
@@ -71,7 +77,7 @@ These settings can only be changed in GitHub's website. Open the board and:
 # rules first, so the Feedback tab can write
 firebase deploy --only firestore:rules
 
-# the two new functions (needs the secret from step 2)
+# the two new functions (needs the secret and the access grant from step 2)
 firebase deploy --only functions:notifyBetaFeedback,functions:betaFeedbackDigest
 
 # then the beta site itself

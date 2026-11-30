@@ -20,17 +20,51 @@
  * Setup (docs/RUNBOOK-beta-feedback.md):
  *   firebase functions:secrets:set GITHUB_FEEDBACK_TOKEN
  *     (fine-grained token, vmsna-beta-feedback only, Issues: read and write)
+ *   Grant the functions' service account Secret Manager Secret Accessor on
+ *   that secret (console → Secret Manager → GITHUB_FEEDBACK_TOKEN → Permissions).
+ *   It is read at run time; see githubToken() below.
  *   GITHUB_FEEDBACK_REPO=owner/name in functions/.env (default below)
  *   BETA_ORIGIN=https://<beta channel host> in functions/.env (default below)
  */
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
 import { ADMIN_INBOX, detailTable, escapeHtml, layout, send } from "./lib/mailer.js";
 
-export const GITHUB_FEEDBACK_TOKEN = defineSecret("GITHUB_FEEDBACK_TOKEN");
+/*
+  The GitHub token is read from Secret Manager at run time, NOT declared with
+  defineSecret(). A declared secret makes every `firebase deploy` re-apply the
+  functions' read access to it, which needs secretmanager.secrets.setIamPolicy
+  on the deploying account. Reading it at run time needs only that the
+  functions' service account has Secret Manager Secret Accessor on this one
+  secret (granted once in the console), so any project editor can deploy.
+*/
+const TOKEN_SECRET = process.env.GITHUB_FEEDBACK_TOKEN_SECRET || "GITHUB_FEEDBACK_TOKEN";
+let cachedToken: string | null = null;
+
+/** The latest version of the GitHub token secret, via the metadata server. */
+export async function githubToken(): Promise<string> {
+  if (cachedToken) return cachedToken;
+  const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
+  if (!project) throw new Error("No project id in the environment");
+
+  const meta = await fetch(
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+    { headers: { "Metadata-Flavor": "Google" } },
+  );
+  if (!meta.ok) throw new Error(`Metadata token request failed: ${meta.status}`);
+  const { access_token: accessToken } = (await meta.json()) as { access_token: string };
+
+  const res = await fetch(
+    `https://secretmanager.googleapis.com/v1/projects/${project}/secrets/${TOKEN_SECRET}/versions/latest:access`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!res.ok) throw new Error(`Secret ${TOKEN_SECRET} could not be read: ${res.status} ${await res.text()}`);
+  const { payload } = (await res.json()) as { payload: { data: string } };
+  cachedToken = Buffer.from(payload.data, "base64").toString("utf8").trim();
+  return cachedToken;
+}
 
 const REPO = process.env.GITHUB_FEEDBACK_REPO || "raghuraja060876/vmsna-beta-feedback";
 const BETA_ORIGIN = process.env.BETA_ORIGIN || "https://vmsna--beta-a85outgv.web.app";
@@ -116,7 +150,7 @@ async function github(path: string, init: RequestInit = {}): Promise<Response> {
     ...init,
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${GITHUB_FEEDBACK_TOKEN.value()}`,
+      Authorization: `Bearer ${await githubToken()}`,
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "vmsna-beta-feedback",
       ...(init.headers ?? {}),
@@ -128,7 +162,7 @@ export const notifyBetaFeedback = onDocumentCreated(
   {
     document: "betaFeedback/{id}",
     region: "us-central1",
-    secrets: ["GMAIL_APP_PASSWORD", GITHUB_FEEDBACK_TOKEN],
+    secrets: ["GMAIL_APP_PASSWORD"],
   },
   async (event) => {
     const data = event.data?.data() as Feedback | undefined;
@@ -205,7 +239,7 @@ export const betaFeedbackDigest = onSchedule(
     schedule: "every monday 08:00",
     timeZone: "America/New_York",
     region: "us-central1",
-    secrets: ["GMAIL_APP_PASSWORD", GITHUB_FEEDBACK_TOKEN],
+    secrets: ["GMAIL_APP_PASSWORD"],
   },
   async () => {
     const since = admin.firestore.Timestamp.fromMillis(Date.now() - 7 * 86_400_000);
