@@ -32,6 +32,7 @@ import {
   handleDonationInvoice,
   handleDonationSubscription,
   markDonationRefund,
+  formatAmount,
 } from "./donations.js";
 
 function ts(seconds?: number | null): admin.firestore.Timestamp | null {
@@ -98,6 +99,76 @@ async function applyMembership(
   return member;
 }
 
+/**
+ * Record a Life membership payment and send its receipt, once.
+ *
+ * Without this a Life member paid $1,000 and got no receipt from us, and
+ * their billing page said "No payments recorded yet". The payments record is
+ * claimed with create(), so a second delivery for the same payment sends no
+ * second email.
+ */
+async function recordLifePayment(
+  session: Stripe.Checkout.Session,
+  uid: string | null,
+  customerId: string | null,
+  eventCreated: number,
+): Promise<void> {
+  if (session.payment_status !== "paid") {
+    logger.warn(
+      `Life checkout ${session.id} completed with payment_status "${session.payment_status}" — not recorded or receipted`,
+    );
+    return;
+  }
+  const reference = typeof session.payment_intent === "string" ? session.payment_intent : session.id;
+  const ref = admin.firestore().collection("payments").doc(reference);
+  try {
+    await ref.create({
+      kind: "membership",
+      tier: "life",
+      uid,
+      customerId,
+      amount: session.amount_total,
+      currency: session.currency,
+      status: "paid",
+      hostedInvoiceUrl: null,
+      periodEnd: null,
+      created: admin.firestore.Timestamp.fromMillis(eventCreated * 1000),
+    });
+  } catch (error) {
+    // 6 = ALREADY_EXISTS. Anything else must fail the event so Stripe retries.
+    if ((error as { code?: number })?.code !== 6) throw error;
+    logger.info(`Life payment ${reference} already recorded — no second receipt`);
+    return;
+  }
+
+  const to = session.customer_details?.email ?? null;
+  if (!to) {
+    logger.warn(`Life payment ${reference} has no email address; no receipt sent`);
+    await ref.set({ receiptStatus: "no-email" }, { merge: true });
+    return;
+  }
+  const ok = await send({
+    to,
+    subject: "Your VMSNA Life membership receipt",
+    html: layout(
+      "Thank you — your Life membership is active",
+      `<p style="font-size:15px;line-height:1.6">We have received your Life membership payment. It is a one-time payment and never renews. Please keep this email as your receipt.</p>
+       ${detailTable([
+         ["Membership", "Life"],
+         ["Amount", formatAmount(session.amount_total, session.currency)],
+         ["Date", new Date(eventCreated * 1000).toDateString()],
+         ["Receipt number", reference],
+       ])}`,
+      { href: `${siteOrigin()}/account/billing/`, label: "Manage your membership" },
+    ),
+  });
+  await ref.set(
+    { receiptStatus: ok ? "sent" : "failed", receiptSentAt: ok ? admin.firestore.FieldValue.serverTimestamp() : null },
+    { merge: true },
+  );
+  if (!ok) logger.error(`Receipt email for Life payment ${reference} FAILED — resend by hand`);
+}
+
 async function handle(event: Stripe.Event): Promise<void> {
   switch (event.type) {
     case "checkout.session.async_payment_succeeded":
@@ -135,6 +206,9 @@ async function handle(event: Stripe.Event): Promise<void> {
         const member = await findMember(uid, customerId);
         await member?.ref.update({ stripeSubscriptionId: session.subscription });
       }
+      // Annual tiers are receipted on invoice.paid. A Life purchase is a
+      // one-time payment with no invoice, so invoice.paid never fires for it.
+      if (session.mode === "payment") await recordLifePayment(session, uid, customerId, event.created);
       return;
     }
 

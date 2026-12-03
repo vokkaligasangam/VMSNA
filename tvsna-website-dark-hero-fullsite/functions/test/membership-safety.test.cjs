@@ -413,3 +413,54 @@ test('subscription.deleted still sets its own 30-day grace', async () => {
   assert.equal(m.state, 'grace');
   assert.ok(Math.abs(m.graceEndsAt.toMillis() - (Date.now() + 30 * DAY)) < 60_000);
 });
+
+// ------------------------------------------------------------ 5. Life receipts
+
+const lifeSession = (overrides = {}) => ({
+  id: 'cs_life', object: 'checkout.session', mode: 'payment', payment_status: 'paid',
+  client_reference_id: 'u_life', customer: 'cus_life', payment_intent: 'pi_life',
+  amount_total: 100000, currency: 'usd', metadata: { uid: 'u_life', tier: 'life' },
+  customer_details: { email: 'life@example.com' }, ...overrides,
+});
+
+const freshMember = () => store.set('membershipApplications/life', {
+  userId: 'u_life', email: 'life@example.com', status: 'approved', stripeCustomerId: 'cus_life',
+});
+
+test('a Life purchase is recorded and receipted exactly once', async () => {
+  freshMember();
+
+  await deliver('checkout.session.completed', lifeSession());
+  // A second delivery for the same payment under a new event ID.
+  await deliver('checkout.session.completed', lifeSession());
+
+  assert.equal(app('life').membership.state, 'complimentary');
+  const payment = store.get('payments/pi_life');
+  assert.equal(payment.uid, 'u_life', 'the member must see it on their billing page');
+  assert.equal(payment.amount, 100000);
+  assert.equal(payment.status, 'paid');
+  assert.equal(payment.receiptStatus, 'sent');
+
+  assert.equal(sent.length, 1, 'exactly one receipt');
+  assert.equal(sent[0].to, 'life@example.com');
+  assert.match(sent[0].subject, /Life membership receipt/);
+  assert.match(sent[0].html, /1,000\.00/);
+  assert.match(sent[0].html, /pi_life/);
+});
+
+test('an annual checkout still sends nothing at checkout — invoice.paid receipts it', async () => {
+  freshMember();
+  await deliver('checkout.session.completed', lifeSession({
+    mode: 'subscription', subscription: 'sub_annual', payment_intent: null, metadata: { uid: 'u_life', tier: 'family' },
+  }));
+  assert.equal(app('life').membership.state, 'active');
+  assert.equal(store.get('payments/pi_life'), undefined);
+  assert.deepEqual(sent, []);
+});
+
+test('a Life checkout that has not been paid is not recorded or receipted', async () => {
+  freshMember();
+  await deliver('checkout.session.completed', lifeSession({ payment_status: 'unpaid' }));
+  assert.equal(store.get('payments/pi_life'), undefined);
+  assert.deepEqual(sent, []);
+});
