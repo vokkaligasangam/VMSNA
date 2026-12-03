@@ -77,6 +77,9 @@ export function resolvePrice(tier: Tier, currency: Currency): string {
   return id;
 }
 
+/** How long a cancelled membership keeps access before it expires. */
+export const GRACE_DAYS = 30;
+
 export const DONATION_PRICE_LIMITS = { min: 500, max: 2_000_000 }; // cents
 
 export function siteOrigin(): string {

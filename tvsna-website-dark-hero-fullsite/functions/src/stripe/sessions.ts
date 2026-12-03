@@ -26,6 +26,7 @@ import {
   type Currency,
   type Tier,
 } from "./config.js";
+import { customerBelongsTo } from "./customers.js";
 
 interface MemberLookup {
   docId: string;
@@ -56,7 +57,10 @@ async function customerFor(
   email: string,
 ): Promise<string> {
   const existing = record.data.stripeCustomerId;
-  if (typeof existing === "string" && existing) return existing;
+  if (typeof existing === "string" && existing) {
+    if (await customerBelongsTo(existing, uid)) return existing;
+    throw billingMismatch(uid, existing);
+  }
 
   const customer = await stripe().customers.create(
     {
@@ -74,6 +78,14 @@ async function customerFor(
     .update({ stripeCustomerId: customer.id });
 
   return customer.id;
+}
+
+function billingMismatch(uid: string, customerId: string): HttpsError {
+  logger.warn(`Member ${uid} holds Stripe customer ${customerId}, which was not created for them — refused`);
+  return new HttpsError(
+    "permission-denied",
+    "The billing record on this account does not match. Please contact info@vmsna.org.",
+  );
 }
 
 function requireAuth(request: CallableRequest): { uid: string; email: string } {
@@ -139,6 +151,7 @@ export const createPortalSession = onCall(
     if (!customer) {
       throw new HttpsError("failed-precondition", "There is no billing record for this account yet.");
     }
+    if (!(await customerBelongsTo(customer, uid))) throw billingMismatch(uid, customer);
 
     // The Customer Portal covers card updates, cancellation, and invoice
     // history, so none of that needs building or maintaining here.

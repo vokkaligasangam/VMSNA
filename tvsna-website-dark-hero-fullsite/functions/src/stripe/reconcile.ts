@@ -13,7 +13,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onCall } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
-import { STRIPE_SECRET_KEY, stripe, siteOrigin } from "./config.js";
+import { STRIPE_SECRET_KEY, stripe, siteOrigin, GRACE_DAYS } from "./config.js";
 import { requireAdmin, ChunkedWriter } from "../lib/admin.js";
 import { layout, send } from "../lib/mailer.js";
 
@@ -39,12 +39,15 @@ export const reconcileSubscriptions = onSchedule(
 
     for (const doc of snap.docs) {
       const data = doc.data();
-      const membership = data.membership ?? {};
+      // A working copy, so a repair in step 1 is what steps 2 and 3 see.
+      const membership = { ...(data.membership ?? {}) };
       report.checked++;
 
       try {
-        // 1. Repair from Stripe where a subscription exists.
-        if (data.stripeSubscriptionId) {
+        // 1. Repair from Stripe where a subscription exists. Complimentary
+        // (Life, grandfathered) is not governed by a subscription, so an old
+        // one still named on the record must not overwrite it.
+        if (data.stripeSubscriptionId && membership.state !== "complimentary") {
           const sub = await stripe().subscriptions.retrieve(data.stripeSubscriptionId);
           const item = sub.items?.data?.[0] as unknown as { current_period_end?: number } | undefined;
           const truth =
@@ -56,23 +59,42 @@ export const reconcileSubscriptions = onSchedule(
                   ? "grace"
                   : "none";
 
-          if (membership.state !== truth) {
+          // "expired" is a cancelled subscription whose grace has run out: the
+          // same fact as "grace", later. Treating it as drift put every lapsed
+          // member back into grace the next night, and expired them again the
+          // night after, for ever.
+          const agrees = membership.state === truth || (truth === "grace" && membership.state === "expired");
+
+          if (!agrees) {
             logger.warn(
               `Drift for ${data.userId}: Firestore says "${membership.state}", Stripe says "${truth}"`,
             );
-            await doc.ref.update({
-              "membership.state": truth,
-              "membership.currentPeriodEnd": tsFrom(item?.current_period_end),
-              "membership.cancelAtPeriodEnd": sub.cancel_at_period_end === true,
+            const repair = {
+              state: truth,
+              currentPeriodEnd: tsFrom(item?.current_period_end),
+              cancelAtPeriodEnd: sub.cancel_at_period_end === true,
+              // Grace without an end date is never expired by step 2.
+              ...(truth === "grace" ? { graceEndsAt: admin.firestore.Timestamp.fromMillis(now + GRACE_DAYS * DAY) } : {}),
+            };
+            const update: Record<string, unknown> = {
               "membership.reconciledAt": admin.firestore.FieldValue.serverTimestamp(),
-            });
+            };
+            for (const [key, value] of Object.entries(repair)) update[`membership.${key}`] = value;
+            await doc.ref.update(update);
+            Object.assign(membership, repair);
             report.repaired++;
           }
         }
 
         // 2. Expire anyone whose grace period has run out. The only downgrade.
         const graceEnds = membership.graceEndsAt?.toMillis?.();
-        if (membership.state === "grace" && graceEnds && graceEnds < now) {
+        if (membership.state === "grace" && !graceEnds) {
+          // Grace that began without an end date would otherwise last for ever.
+          const ends = now + GRACE_DAYS * DAY;
+          await doc.ref.update({ "membership.graceEndsAt": admin.firestore.Timestamp.fromMillis(ends) });
+          logger.warn(`Grace for ${data.userId} had no end date; it now ends ${new Date(ends).toDateString()}`);
+          report.repaired++;
+        } else if (membership.state === "grace" && graceEnds < now) {
           await doc.ref.update({
             "membership.state": "expired",
             "membership.expiredAt": admin.firestore.FieldValue.serverTimestamp(),

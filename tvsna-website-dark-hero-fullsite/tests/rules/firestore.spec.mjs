@@ -76,6 +76,31 @@ describe('membershipApplications', () => {
     ));
   });
 
+  // update() already refused these; create() did not, so an applicant could
+  // be born holding another member's Stripe customer or a paid-up membership.
+  it('refuses an application created with payment or review fields', async () => {
+    const db = asMember('mallory', 'mallory@example.com');
+    for (const planted of [
+      { stripeCustomerId: 'cus_victim' },
+      { stripeSubscriptionId: 'sub_victim' },
+      { membership: { state: 'complimentary' } },
+      { approvedBy: ADMIN },
+      { adminNotified: true },
+    ]) {
+      await assertFails(setDoc(doc(db, 'membershipApplications/mallory'), application('mallory', planted)));
+    }
+  });
+
+  it('accepts every field the join form sends', async () => {
+    const db = asMember('jo', 'jo@example.com');
+    await assertSucceeds(setDoc(doc(db, 'membershipApplications/jo'), application('jo', {
+      nativePlaceSelf: 'Erode', spouseName: 'S', nativePlaceSpouse: 'Salem', spouseEmail: 's@example.com',
+      childrenDetails: '', street: '1 Main St', city: 'Austin', state: 'TX', country: 'US', zip: '78701',
+      phone: '', spousePhone: '', profession: '', profileUrl: '', spouseProfession: '', spouseProfileUrl: '',
+      tier: 'family', submittedAt: serverTimestamp(),
+    })));
+  });
+
   it('refuses an application created on someone else behalf', async () => {
     const db = asMember('mallory', 'mallory@example.com');
     await assertFails(setDoc(doc(db, 'membershipApplications/x'), application('alice')));
