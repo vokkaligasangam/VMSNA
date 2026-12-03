@@ -103,10 +103,25 @@ service cloud.firestore {
       ];
     }
 
+    // Fields a new application may carry: what the join form sends, and
+    // nothing else. Without this list an applicant could create their record
+    // already holding stripeCustomerId, membership or approvedBy — the very
+    // fields update() refuses them — and so open another member's billing
+    // portal or skip paying once approved.
+    function applicationFields() {
+      return selfEditable().concat([
+        'userId', 'email', 'country', 'tier', 'status', 'adminNotified', 'submittedAt'
+      ]);
+    }
+
     match /membershipApplications/{docId} {
       // A new application always starts pending and is owned by its creator.
       allow create: if isOwner(request.resource.data.userId)
                     && request.resource.data.status == 'pending'
+                    && request.resource.data.keys().hasOnly(applicationFields())
+                    // true would suppress the committee's new-application email.
+                    && (!('adminNotified' in request.resource.data)
+                        || request.resource.data.adminNotified == false)
                     // The membership they are applying for. Optional so that
                     // older clients still work; they choose at activation.
                     && (!('tier' in request.resource.data)

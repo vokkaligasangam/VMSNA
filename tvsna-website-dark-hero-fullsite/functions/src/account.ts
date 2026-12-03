@@ -13,8 +13,30 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
+import { STRIPE_SECRET_KEY, stripe } from "./stripe/config.js";
+import { customerBelongsTo } from "./stripe/customers.js";
 
-export const deleteMyAccount = onCall({ region: "us-central1" }, async (request) => {
+/**
+ * Cancel every subscription still able to bill this member. Deleting the
+ * account without this left Stripe charging, every year, someone we no longer
+ * had a record of — and with no record, no receipt was ever sent.
+ */
+async function cancelSubscriptions(uid: string, customerId: string): Promise<number> {
+  if (!(await customerBelongsTo(customerId, uid))) {
+    logger.warn(`Account ${uid} names Stripe customer ${customerId}, which is not theirs — nothing cancelled`);
+    return 0;
+  }
+  const subs = await stripe().subscriptions.list({ customer: customerId, status: "all", limit: 100 });
+  let cancelled = 0;
+  for (const sub of subs.data) {
+    if (sub.status === "canceled" || sub.status === "incomplete_expired") continue;
+    await stripe().subscriptions.cancel(sub.id);
+    cancelled++;
+  }
+  return cancelled;
+}
+
+export const deleteMyAccount = onCall({ region: "us-central1", secrets: [STRIPE_SECRET_KEY] }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Sign in required.");
   }
@@ -28,6 +50,14 @@ export const deleteMyAccount = onCall({ region: "us-central1" }, async (request)
       .where("userId", "==", uid)
       .get();
 
+    // Billing stops first. If Stripe cannot be reached nothing is deleted and
+    // the member can retry; the other order risks charging a deleted member.
+    let cancelled = 0;
+    for (const doc of apps.docs) {
+      const customerId = doc.data().stripeCustomerId;
+      if (typeof customerId === "string" && customerId) cancelled += await cancelSubscriptions(uid, customerId);
+    }
+
     const batch = db.batch();
     apps.docs.forEach((doc) => batch.delete(doc.ref));
     batch.delete(db.collection("directory").doc(uid));
@@ -39,7 +69,7 @@ export const deleteMyAccount = onCall({ region: "us-central1" }, async (request)
     // and can retry, which is the recoverable failure of the two.
     await admin.auth().deleteUser(uid);
 
-    logger.info(`Account deleted for ${uid} (${apps.size} application records)`);
+    logger.info(`Account deleted for ${uid} (${apps.size} application records, ${cancelled} subscriptions cancelled)`);
     return { deleted: true, applications: apps.size };
   } catch (error) {
     logger.error(`Account deletion failed for ${uid}`, error);

@@ -23,7 +23,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
 import type Stripe from "stripe";
-import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripe, siteOrigin } from "./config.js";
+import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripe, siteOrigin, GRACE_DAYS } from "./config.js";
 import { layout, send, detailTable } from "../lib/mailer.js";
 import {
   isDonation,
@@ -33,8 +33,6 @@ import {
   handleDonationSubscription,
   markDonationRefund,
 } from "./donations.js";
-
-const GRACE_DAYS = 30;
 
 function ts(seconds?: number | null): admin.firestore.Timestamp | null {
   return seconds ? admin.firestore.Timestamp.fromMillis(seconds * 1000) : null;
@@ -85,6 +83,13 @@ async function applyMembership(
 
   const update: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) update[`membership.${key}`] = value;
+  // Grace needs an end date or the reconciler can never expire it. A
+  // subscription.updated reporting "canceled" arrives without one; keep a
+  // grace period already running rather than extending it.
+  const current = member.data.membership;
+  if (patch.state === "grace" && !("graceEndsAt" in patch) && !(current?.state === "grace" && current?.graceEndsAt)) {
+    update["membership.graceEndsAt"] = admin.firestore.Timestamp.fromMillis(Date.now() + GRACE_DAYS * 86_400_000);
+  }
   update["membership.lastEventAt"] = admin.firestore.Timestamp.fromMillis(event.created * 1000);
   update["membership.lastEventId"] = event.id;
   if (customerId) update["stripeCustomerId"] = customerId;
