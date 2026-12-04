@@ -16,7 +16,8 @@ export type MembershipState =
   | 'canceled'
   | 'expired';
 
-export const ACCESS_STATES: MembershipState[] = ['active', 'grace', 'complimentary'];
+// past_due included: access continues while Stripe retries the card.
+export const ACCESS_STATES: MembershipState[] = ['active', 'past_due', 'grace', 'complimentary'];
 
 /**
  * Must match ENFORCE_MEMBERSHIP_PAYMENT on the functions side. Off until every

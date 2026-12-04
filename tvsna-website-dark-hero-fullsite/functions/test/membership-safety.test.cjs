@@ -530,3 +530,54 @@ test('lapsed and grace members can still re-join', async () => {
   }
   assert.equal(checkoutSessions.length, 2);
 });
+
+// ------------------------------------------------------------ 7. past_due keeps access
+
+const { readFileSync } = require('node:fs');
+const access = require('../lib/lib/access.js');
+const { projectMemberToDirectory } = require('../lib/directory.js');
+
+async function withEnforcement(fn) {
+  const before = process.env.ENFORCE_MEMBERSHIP_PAYMENT;
+  process.env.ENFORCE_MEMBERSHIP_PAYMENT = 'true';
+  try {
+    await fn();
+  } finally {
+    if (before === undefined) delete process.env.ENFORCE_MEMBERSHIP_PAYMENT;
+    else process.env.ENFORCE_MEMBERSHIP_PAYMENT = before;
+  }
+}
+
+test('with payment enforced, access follows the runbook state by state', () => withEnforcement(() => {
+  const expected = {
+    active: true, past_due: true, grace: true, complimentary: true,
+    none: false, canceled: false, expired: false, undefined: false,
+  };
+  for (const [state, allowed] of Object.entries(expected)) {
+    const record = { status: 'approved', membership: state === 'undefined' ? undefined : { state } };
+    assert.equal(access.hasMemberAccess(record), allowed, `state ${state}`);
+  }
+  assert.equal(access.hasMemberAccess({ status: 'pending', membership: { state: 'active' } }), false);
+}));
+
+test('a failed payment keeps the member in the directory while Stripe retries', () => withEnforcement(async () => {
+  const project = (after) => projectMemberToDirectory.run({
+    params: { docId: 'm' },
+    data: { before: { data: () => undefined }, after: { data: () => after } },
+  });
+  const record = { userId: 'u_card', name: 'Card Declined', status: 'approved', privacyLevel: 'full' };
+
+  await project({ ...record, membership: { state: 'past_due' } });
+  assert.equal(store.get('memberIndex/u_card').access, true, 'directory access is kept');
+  assert.ok(store.get('directory/u_card'), 'the member stays listed');
+
+  await project({ ...record, membership: { state: 'expired' } });
+  assert.equal(store.get('memberIndex/u_card').access, false, 'expired still loses access');
+  assert.equal(store.get('directory/u_card'), undefined);
+}));
+
+test('the web copy of the access states matches the functions copy', () => {
+  const web = readFileSync(require.resolve('../../web/src/lib/access.ts'), 'utf8');
+  const list = web.match(/ACCESS_STATES[^=]*=\s*\[([^\]]*)\]/)[1].match(/'([a-z_]+)'/g).map((s) => s.slice(1, -1));
+  assert.deepEqual(list, access.ACCESS_STATES);
+});

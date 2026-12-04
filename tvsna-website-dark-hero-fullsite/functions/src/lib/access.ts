@@ -12,8 +12,9 @@
  *   membership.state  payment standing. Written only by the Stripe webhook
  *                     and the daily reconciler.
  *
- * The same expression is mirrored in web/src/lib/access.ts and in
- * firestore.rules. A shared fixture keeps the three honest.
+ * The same expression is mirrored in web/src/lib/access.ts; firestore.rules
+ * reads the result through memberIndex. functions/test/membership-safety
+ * fails if the two lists of access states ever differ.
  */
 
 export type MembershipState =
@@ -25,8 +26,14 @@ export type MembershipState =
   | "canceled"
   | "expired";
 
-/** States that still open the directory. */
-export const ACCESS_STATES: MembershipState[] = ["active", "grace", "complimentary"];
+/**
+ * States that still open the directory. past_due is one: Stripe is retrying
+ * the card, and access continues meanwhile (RUNBOOK-stripe.md, the webhook,
+ * and the billing page all promise it). Without it, one failed payment
+ * removed the member from the directory at once. past_due ends when Stripe's
+ * retries do: the subscription is cancelled, which starts grace.
+ */
+export const ACCESS_STATES: MembershipState[] = ["active", "past_due", "grace", "complimentary"];
 
 /**
  * Payment enforcement is off until every existing member has been
