@@ -140,7 +140,8 @@ let customers; // id -> customer
 let subscriptions; // id -> subscription
 let cancelled;
 let portalSessions;
-let checkoutSessions;
+let checkoutSessions; // sessions created by the code under test
+let stripeCheckouts; // sessions Stripe already holds, for list/expire
 let stripeDown;
 
 const fakeStripe = {
@@ -177,6 +178,10 @@ const fakeStripe = {
         checkoutSessions.push(params);
         return { url: 'https://checkout.stripe.test/cs_1' };
       },
+      list: async ({ customer }) => ({ data: stripeCheckouts.filter((s) => s.customer === customer) }),
+      expire: async (id) => {
+        stripeCheckouts.find((s) => s.id === id).status = 'expired';
+      },
     },
   },
 };
@@ -184,6 +189,7 @@ const fakeStripe = {
 const config = require('../lib/stripe/config.js');
 config.stripe = () => fakeStripe;
 process.env.STRIPE_PRICE_FAMILY_USD = 'price_family_usd';
+process.env.STRIPE_PRICE_LIFE_USD = 'price_life_usd';
 
 const { createPortalSession, createCheckoutSession } = require('../lib/stripe/sessions.js');
 const { deleteMyAccount } = require('../lib/account.js');
@@ -219,6 +225,7 @@ beforeEach(() => {
   cancelled = [];
   portalSessions = [];
   checkoutSessions = [];
+  stripeCheckouts = [];
   stripeDown = false;
   customers = new Map([
     ['cus_victim', { id: 'cus_victim', metadata: { uid: 'u_victim' } }],
@@ -463,4 +470,63 @@ test('a Life checkout that has not been paid is not recorded or receipted', asyn
   await deliver('checkout.session.completed', lifeSession({ payment_status: 'unpaid' }));
   assert.equal(store.get('payments/pi_life'), undefined);
   assert.deepEqual(sent, []);
+});
+
+// ------------------------------------------------------------ 6. no repeat purchase
+
+const buy = (uid, tier = 'family') => createCheckoutSession.run({ ...caller(uid), data: { tier, currency: 'usd' } });
+const member = (membership) => store.set('membershipApplications/m', {
+  userId: 'u_mallory', status: 'approved', stripeCustomerId: 'cus_mallory', ...(membership ? { membership } : {}),
+});
+
+test('an active member is still refused with the same message', async () => {
+  member({ state: 'active' });
+  await assert.rejects(buy('u_mallory'), (err) =>
+    err.code === 'already-exists' && err.message === 'This membership is already active.');
+  assert.deepEqual(checkoutSessions, []);
+});
+
+test('a past_due member cannot start a second subscription', async () => {
+  member({ state: 'past_due' });
+  await rejectsWith(buy('u_mallory'), 'failed-precondition');
+  assert.deepEqual(checkoutSessions, []);
+});
+
+test('a Life or grandfathered member cannot buy on top of it', async () => {
+  member({ state: 'complimentary', compReason: 'Life membership' });
+  await rejectsWith(buy('u_mallory'), 'already-exists');
+  assert.deepEqual(checkoutSessions, []);
+});
+
+test('Stripe is believed over a lagging Firestore: a live subscription refuses', async () => {
+  member({ state: 'expired' }); // webhook for the new subscription not yet processed
+  subscriptions.set('sub_new', { id: 'sub_new', customer: 'cus_mallory', status: 'active' });
+  await rejectsWith(buy('u_mallory'), 'already-exists');
+  assert.deepEqual(checkoutSessions, []);
+});
+
+test('Stripe is believed over a lagging Firestore: a paid Life checkout refuses', async () => {
+  member(null);
+  stripeCheckouts.push({ id: 'cs_life', customer: 'cus_mallory', status: 'complete', payment_status: 'paid', metadata: { tier: 'life' } });
+  await rejectsWith(buy('u_mallory', 'life'), 'already-exists');
+  assert.deepEqual(checkoutSessions, []);
+});
+
+test('an open checkout is expired before a new one is made, so only one can be paid', async () => {
+  member(null);
+  stripeCheckouts.push({ id: 'cs_tab1', customer: 'cus_mallory', status: 'open', metadata: { tier: 'family' } });
+  await buy('u_mallory');
+  assert.equal(stripeCheckouts[0].status, 'expired');
+  assert.equal(checkoutSessions.length, 1);
+});
+
+test('lapsed and grace members can still re-join', async () => {
+  subscriptions.set('sub_old', { id: 'sub_old', customer: 'cus_mallory', status: 'canceled' });
+  stripeCheckouts.push({ id: 'cs_old', customer: 'cus_mallory', status: 'complete', payment_status: 'paid', metadata: { tier: 'family' } });
+
+  for (const state of ['expired', 'grace']) {
+    member({ state });
+    await buy('u_mallory');
+  }
+  assert.equal(checkoutSessions.length, 2);
 });

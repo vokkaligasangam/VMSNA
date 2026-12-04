@@ -96,6 +96,61 @@ function requireAuth(request: CallableRequest): { uid: string; email: string } {
   return { uid: request.auth.uid, email: String(request.auth.token.email ?? "") };
 }
 
+/**
+ * Refuse a second purchase, as Firestore sees it. Grace, expired and
+ * never-paid members may buy: their subscription, if any, is cancelled and
+ * cannot bill again.
+ */
+function refuseRepeatPurchase(state: unknown): void {
+  if (state === "active") {
+    throw new HttpsError("already-exists", "This membership is already active.");
+  }
+  // Stripe is still retrying the card on the existing subscription. A second
+  // purchase would be a second subscription, billed alongside it.
+  if (state === "past_due") {
+    throw new HttpsError(
+      "failed-precondition",
+      "Your last membership payment did not go through and is being retried. " +
+        "Please update your card from Manage billing instead of paying again.",
+    );
+  }
+  // Life or grandfathered. A subscription bought on top would replace Life
+  // with an annual membership that lapses when cancelled.
+  if (state === "complimentary") {
+    throw new HttpsError("already-exists", "Your membership is complimentary — there is nothing to pay.");
+  }
+}
+
+/** Subscription states that can still bill the member. */
+const LIVE_SUBSCRIPTION = new Set(["active", "trialing", "past_due", "unpaid", "paused"]);
+
+/**
+ * Refuse a second purchase as Stripe sees it, since Firestore lags it by as
+ * long as the webhook takes (indefinitely, during an outage), and expire any
+ * checkout still open so that only one can ever be paid.
+ */
+async function claimCheckout(customer: string): Promise<void> {
+  const subs = await stripe().subscriptions.list({ customer, status: "all", limit: 100 });
+  if (subs.data.some((s) => LIVE_SUBSCRIPTION.has(s.status))) {
+    throw new HttpsError(
+      "already-exists",
+      "This account already has a membership subscription. You can manage it from Manage billing.",
+    );
+  }
+
+  const sessions = await stripe().checkout.sessions.list({ customer, limit: 100 });
+  const boughtLife = sessions.data.some(
+    (s) => s.status === "complete" && s.payment_status === "paid" && s.metadata?.tier === "life",
+  );
+  if (boughtLife) {
+    throw new HttpsError("already-exists", "You already have Life membership — there is nothing to pay.");
+  }
+
+  for (const s of sessions.data) {
+    if (s.status === "open") await stripe().checkout.sessions.expire(s.id);
+  }
+}
+
 export const createCheckoutSession = onCall(
   { region: "us-central1", secrets: [STRIPE_SECRET_KEY] },
   async (request) => {
@@ -110,12 +165,11 @@ export const createCheckoutSession = onCall(
         "Your application has not been approved yet. We will email you when it has.",
       );
     }
-    if (record.data.membership?.state === "active") {
-      throw new HttpsError("already-exists", "This membership is already active.");
-    }
+    refuseRepeatPurchase(record.data.membership?.state);
 
     const price = resolvePrice(tier, currency);
     const customer = await customerFor(uid, record, email);
+    await claimCheckout(customer);
     const recurring = TIERS[tier].recurring;
 
     const session = await stripe().checkout.sessions.create({
