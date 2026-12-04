@@ -36,11 +36,18 @@ export function hasMemberAccess(record: MembershipRecord): boolean {
   return state !== undefined && ACCESS_STATES.includes(state);
 }
 
-/** Does this member still need to pay? Drives the activate prompt. */
+/**
+ * May this member buy a membership now? Drives the activate prompt.
+ *
+ * Grace is included: the subscription has been cancelled, so renewing cannot
+ * double-bill, and the billing page tells them to "renew any time". Leaving
+ * it out showed them "already active" with no way to renew until they lapsed.
+ * The server (createCheckoutSession) allows the same states.
+ */
 export function needsActivation(record: MembershipRecord): boolean {
   if (record.status !== 'approved') return false;
   const state = record.membership?.state;
-  return !state || state === 'none' || state === 'expired' || state === 'canceled';
+  return !state || state === 'none' || state === 'expired' || state === 'canceled' || state === 'grace';
 }
 
 const LABELS: Record<string, string> = {

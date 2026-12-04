@@ -202,6 +202,7 @@ import PageLayout from '../../layouts/PageLayout.astro';
       document.getElementById('portal-note')!.hidden = !hasCustomer;
     }
     if (activate) activate.hidden = !needsActivation(record);
+    if (activate && record.membership?.state === 'grace') activate.textContent = 'Renew your membership';
 
     if (record.membership?.grandfathered) {
       say('info', 'You are a founding member — your membership is complimentary, with nothing to pay.');
