@@ -154,6 +154,30 @@ then sign out and back in.
 with an `adminAudit` entry, and the account's claims now read
 `{"admin":true,"superAdmin":true}`. Its email was not yet verified.
 
+### Admin email list cut to two (6 Dec 2026)
+
+The built-in admin email list now has only `vokkaligasangam@gmail.com` and
+`raghuraja@gmail.com` (commit add267e). The other 12 addresses were removed
+from `functions/src/lib/admin.ts`, `firestore.rules`,
+`web/src/lib/authStore.ts` and `scripts/admin/bootstrap-roles.mjs`.
+Accounts with an admin role in `roles/{uid}` are admins as well. On 6 Dec only
+the deploying account had one.
+
+Where the change is live:
+
+| Part | State |
+| --- | --- |
+| Default database rules | Live at 13:23 UTC. This was the 3 Dec ruleset with **only** the list changed, so the branch's `memberUntil` directory rule is **not** live. |
+| 14 membership functions | Live at 13:21 UTC. |
+| `sendApprovalEmail`, `getUserVerificationStatus` | Redeployed at 13:26 UTC. These are the only older functions that check the list. |
+| Other 8 older functions | Unchanged. They don't check the list. |
+| vmsna.org `/admin.html` | **Still lists all 14.** It only decides what the page shows. The rules and functions refuse removed admins. This changes when vmsna.org is redeployed at launch. |
+
+To deploy the rules without the directory rule again, take the live ruleset,
+change only `onLegacyAdminList()`, and deploy it with
+`firebase deploy --only firestore:rules` and a temporary config.
+Don't deploy this branch's `firestore.rules` until launch.
+
 ## 6. What to test
 
 Use test email addresses you control, and the Stripe test card
@@ -192,5 +216,7 @@ that log `[email parked, phase 4]` (Cloud Logging).
   then start again from 1001 and 00001.
 - Delete the test accounts (Authentication → Users), and their `roles`
   documents unless they are real administrators.
+- Deploy this branch's `firestore.rules` (adds the `memberUntil` directory
+  rule) and vmsna.org itself (replaces the old `/admin.html` and its list).
 - Set `SITE_ORIGIN=https://vmsna.org` and switch Stripe to live keys and live
   prices only as part of the real launch.
