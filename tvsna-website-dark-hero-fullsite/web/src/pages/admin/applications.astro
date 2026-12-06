@@ -93,6 +93,13 @@ const tabs = [
 <script>
   import * as api from '../../lib/membershipApi';
 
+  // An idle function takes ~2 s to start. Wake it now, while the sign-in
+  // check runs, instead of after. The bare GET carries nothing and is refused
+  // by the callable (400); only the start-up matters.
+  if (import.meta.env.PUBLIC_USE_EMULATORS !== 'true') {
+    fetch('https://us-central1-vmsna-e9bd0.cloudfunctions.net/membershipListApplications', { mode: 'no-cors' }).catch(() => {});
+  }
+
   const list = document.getElementById('list')!;
   const statusBox = document.querySelector<HTMLElement>('[data-list-status]')!;
   const dialog = document.querySelector<HTMLDialogElement>('[data-reject-dialog]')!;
