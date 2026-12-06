@@ -10,6 +10,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { LIFE_VALID_TO, TIERS, isTier, membershipId, membershipYear, validTo, ACCESS_STATES, type Tier } from "./config.js";
 import { reserveMemberNumber } from "./numbers.js";
 import { MembershipError, emailKey, logActivity, parkedEmail, type Staff } from "./store.js";
+import { queueEmail } from "./email.js";
 
 type Db = FirebaseFirestore.Firestore;
 
@@ -117,13 +118,15 @@ export async function decide(
       actor: staff.uid,
       data: { year: app.get("year"), tier: app.get("tier") },
     });
+    if (status === "approved") {
+      queueEmail(db, tx, { template: "T3", householdId: String(app.get("householdId")), applicationId: appId });
+    }
     return { householdId: String(app.get("householdId")) };
   });
 
-  parkedEmail(status === "approved" ? "T3 approved, please pay" : "T4 not approved", {
-    householdId: result.householdId,
-    applicationId: appId,
-  });
+  if (status === "rejected") {
+    parkedEmail("T4 not approved", { householdId: result.householdId, applicationId: appId });
+  }
   return { applicationId: appId, status };
 }
 

@@ -22,9 +22,11 @@ exists (us-west1), 10 functions are live, and both Stripe secrets exist.
 ## Rules for every step
 
 - **Never run `firebase deploy --only functions` without naming the
-  functions.** `notifyHelpRequest` and `notifyContactMessage` are live from
-  the SES branch, which this branch does not contain. A bare deploy would put
-  the Gmail versions back, and offer to delete functions this branch lacks.
+  functions.** A bare deploy would update every function on the production
+  backend at once, and offer to delete live functions this branch lacks.
+  Since 6 Dec 2026 this branch carries the SES sender from
+  `feat/support-email-ses`, so its `notifyHelpRequest` and
+  `notifyContactMessage` are the same code as the live ones.
 - **Test mode only.** No live Stripe key, no real card.
 - Run commands from `tvsna-website-dark-hero-fullsite`, on the
   `feat/membership-rebuild` branch.
@@ -200,6 +202,47 @@ queue showed no email-verified flags. All 7 were created at about 14:12 UTC:
 
 To undo: `firebase functions:delete <name> --region us-central1 --project vmsna-e9bd0`.
 
+### Member emails (6 Dec 2026)
+
+Before this, approving an application or paying dues sent no email: the
+approval email was only a log line. Three emails now go out through Amazon
+SES as `VMSNA <support@vmsna.org>`, with replies going to the admin inbox:
+
+| Email | When | To |
+|---|---|---|
+| T3 approved | The committee approves, or a renewal is approved at once | The address the applicant registered with |
+| T5 receipt | A dues payment activates a membership | The payer's sign-in address |
+| T6 welcome | A household's first membership | The registered address |
+
+Each email is written to `emailOutbox` in the same transaction as the
+approval or payment, so a redelivered webhook or a duplicate payment queues
+nothing new. `membershipSendEmail` sends each record once and marks it `sent`
+or `failed`, with no automatic retry. It runs as `vmsna-mailer`, the only
+account the AWS SES role trusts. Still not sent: T2 application received, T4
+not approved, and C1 new application for the committee.
+
+```powershell
+$fns = "functions:membershipSendEmail,functions:membershipDecide,functions:membershipSubmit,functions:membershipRenew,functions:stripeWebhook"
+firebase deploy --only $fns --config firebase.membership-beta.json --project vmsna-e9bd0 --dry-run
+firebase deploy --only $fns --config firebase.membership-beta.json --project vmsna-e9bd0
+```
+
+**Done at about 16:20 UTC.** `membershipSendEmail` was created and the other
+four updated. Checked: the sender runs as `vmsna-mailer` and fires only on
+creates in `emailOutbox/{id}` in the `membership` database. `stripeWebhook`
+uses `STRIPE_SECRET_KEY` version 2, the same version as checkout and
+donations, and `STRIPE_WEBHOOK_SECRET` version 2.
+
+The receipt and welcome for the earlier Student 2027 test payment (member
+1001, receipt 2027-00001) were queued by hand at 17:18 UTC. SES accepted both
+on the first attempt, and both arrived. The approval email has not yet been
+tested on the beta.
+
+To check an email: open `emailOutbox/{id}` in the `membership` database
+(`status`, `to`, `sentAt` or `error`). IDs are `T3_{applicationId}`,
+`T5_{paymentId}` and `T6_{householdId}`. The sender's log has a line
+"SES accepted: {subject}" with the SES message ID.
+
 ## 6. What to test
 
 Use test email addresses you control, and the Stripe test card
@@ -241,4 +284,8 @@ that log `[email parked, phase 4]` (Cloud Logging).
 - Deploy this branch's `firestore.rules` (adds the `memberUntil` directory
   rule) and vmsna.org itself (replaces the old `/admin.html` and its list).
 - Set `SITE_ORIGIN=https://vmsna.org` and switch Stripe to live keys and live
-  prices only as part of the real launch.
+  prices only as part of the real launch. The member emails link to
+  `SITE_ORIGIN` too.
+- Request SES production access for the VMSNA AWS account (us-west-2). In the
+  sandbox, SES delivers only to verified addresses, and an email to anyone
+  else is marked `failed`.

@@ -100,14 +100,11 @@ export function raiseAlert(db: Db, tx: Tx, kind: string, data: Record<string, un
 }
 
 /**
- * PARKED: email (plan phase 4).
- *
- * Each call marks where a message from the plan's catalogue belongs (T2
- * application received, T3 approved, T4 not approved, T5 receipt, T6
- * welcome, C1 new application for the committee). Phase 4 replaces this with
- * a write to emailOutbox inside the same transaction as the state change.
- * Until then nothing is sent, and the log line says so. Addresses are not
- * logged.
+ * PARKED: the emails from the plan's catalogue not built yet (T2 application
+ * received, T4 not approved, C1 new application for the committee). T3
+ * approved, T5 receipt and T6 welcome are sent through the outbox in
+ * email.ts; the rest move there the same way. Until then nothing is sent for
+ * them, and the log line says so. Addresses are not logged.
  */
 export function parkedEmail(template: string, context: { householdId?: string | null; applicationId?: string }): void {
   logger.info(`[email parked, phase 4] ${template} not sent`, context);

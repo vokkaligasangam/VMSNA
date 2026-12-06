@@ -38,6 +38,7 @@ export {
   membershipGrantComplimentary,
   membershipImportInvites,
   membershipSyncAccess,
+  membershipSendEmail,
 } from "./membership/api.js";
 
 // Initialize Firebase Admin

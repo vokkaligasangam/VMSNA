@@ -26,6 +26,7 @@ import {
   type Tier,
 } from "./config.js";
 import { missingForSubmit, normalizeDraft, type Draft, type Person, type Child } from "./schema.js";
+import { queueEmail } from "./email.js";
 import {
   MembershipError,
   emailKey,
@@ -363,14 +364,13 @@ export async function submit(
     });
     if (autoApproved) {
       logActivity(db, tx, { type: "application.approved", householdId, actor: "system", data: { year, tier, autoApproved } });
+      queueEmail(db, tx, { template: "T3", householdId, applicationId: appId });
     }
     return { applicationId: appId, householdId, status: (autoApproved ? "approved" : "submitted") as "submitted" | "approved", autoApproved };
   });
 
   parkedEmail("T2 application received", { householdId: result.householdId, applicationId: result.applicationId });
-  if (result.status === "approved") {
-    parkedEmail("T3 approved, please pay", { householdId: result.householdId, applicationId: result.applicationId });
-  } else {
+  if (result.status !== "approved") {
     parkedEmail("C1 new application for the committee", { householdId: result.householdId, applicationId: result.applicationId });
   }
   return { applicationId: result.applicationId, status: result.status, autoApproved: result.autoApproved };
@@ -479,6 +479,7 @@ export async function renew(
     if (app.exists) tx.update(appRef, record);
     else tx.create(appRef, { ...record, createdAt: stamp });
     logActivity(db, tx, { type: "application.renewed", householdId, actor: caller.uid, data: { year, tier } });
+    queueEmail(db, tx, { template: "T3", householdId, applicationId: appId });
     return { applicationId: appId, tier, year };
   });
 }

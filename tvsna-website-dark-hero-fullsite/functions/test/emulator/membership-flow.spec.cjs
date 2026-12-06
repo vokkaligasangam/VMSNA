@@ -32,6 +32,8 @@ const reg = require('../../lib/membership/registration.js');
 const review = require('../../lib/membership/review.js');
 const pay = require('../../lib/membership/payments.js');
 const access = require('../../lib/membership/access.js');
+const email = require('../../lib/membership/email.js');
+const { ADMIN_INBOX } = require('../../lib/lib/mailer.js');
 const { emailKey, MembershipError } = require('../../lib/membership/store.js');
 
 const NOW = new Date();
@@ -752,4 +754,125 @@ test('a life membership cannot be bought twice, and nothing renews it', async ()
   assert.equal((await claims(primary.uid)).memberUntil, config.LIFE_VALID_TO.getTime());
   await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'already-exists');
   await rejects(reg.renew(db, primary, CONSENTS, NOW), 'failed-precondition', /Life/);
+});
+
+// ------------------------------------------------------------------ email
+
+/** Stands in for SES: records what would have gone out. */
+function fakeSend({ accept = true } = {}) {
+  const sent = [];
+  const send = async (message) => {
+    sent.push(message);
+    return accept;
+  };
+  return { sent, send };
+}
+
+async function outbox() {
+  return (await docs(email.OUTBOX)).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+test('an approval queues one "approved, please pay" email, sent once to the applicant', async () => {
+  const stripe = fakeStripe();
+  const { primary, applicationId } = await approvedFamily(stripe);
+
+  const queued = await outbox();
+  assert.deepEqual(queued.map((d) => [d.id, d.template, d.status]), [[`T3_${applicationId}`, 'T3', 'pending']]);
+  assert.equal(queued[0].to, undefined, 'no address is stored until it is sent');
+
+  const mail = fakeSend();
+  assert.equal(await email.deliverEmail(db, `T3_${applicationId}`, mail.send), 'sent');
+  assert.equal(mail.sent.length, 1);
+  const [m] = mail.sent;
+  assert.equal(m.to, primary.email);
+  assert.equal(m.replyTo, ADMIN_INBOX);
+  assert.equal(m.subject, `Your VMSNA membership for ${YEAR} is approved`);
+  assert.match(m.html, /Dear Anu Gowda,/);
+  assert.match(m.html, /Family membership for \d{4}/);
+  assert.match(m.html, /\$75/);
+  assert.match(m.html, new RegExp(`31 December ${YEAR}`));
+  assert.match(m.html, /\/account\//);
+
+  const doc = (await db.collection(email.OUTBOX).doc(`T3_${applicationId}`).get()).data();
+  assert.deepEqual([doc.status, doc.to, doc.attempts], ['sent', primary.email, 1]);
+  assert.ok(doc.sentAt);
+
+  // A repeated trigger delivery sends nothing.
+  assert.equal(await email.deliverEmail(db, `T3_${applicationId}`, mail.send), 'skipped');
+  assert.equal(mail.sent.length, 1);
+});
+
+test('a paid membership queues a receipt and, the first time, a welcome; a redelivery queues nothing more', async () => {
+  const stripe = fakeStripe();
+  const { primary, partner, householdId, applicationId, session } = await approvedFamily(stripe);
+  const event = paidEvent(session, { pi: 'pi_mail' });
+  await pay.handleMembershipStripeEvent(db, auth, event);
+  await pay.handleMembershipStripeEvent(db, auth, event);
+
+  assert.deepEqual((await outbox()).map((d) => d.id), [`T3_${applicationId}`, 'T5_pi_mail', `T6_${householdId}`]);
+
+  const mail = fakeSend();
+  assert.equal(await email.deliverEmail(db, 'T5_pi_mail', mail.send), 'sent');
+  const receipt = mail.sent[0];
+  assert.equal(receipt.to, primary.email, 'the receipt goes to whoever paid');
+  assert.equal(receipt.subject, `Your VMSNA receipt ${YEAR}-00001`);
+  for (const text of [`${YEAR}-00001`, '$75 USD', `Family membership for ${YEAR}`, `31 December ${YEAR}`, 'pi_mail', 'Anu Gowda', 'not refundable']) {
+    assert.ok(receipt.html.includes(text), text);
+  }
+
+  assert.equal(await email.deliverEmail(db, `T6_${householdId}`, mail.send), 'sent');
+  const welcome = mail.sent[1];
+  assert.equal(welcome.to, primary.email);
+  assert.equal(welcome.subject, 'Welcome to VMSNA, member 1001');
+  assert.match(welcome.html, /1001/);
+  assert.ok(welcome.html.includes(partner.email), 'a partner who has not joined is told how to');
+});
+
+test('a duplicate payment, or one held for review, sends no receipt', async () => {
+  const stripe = fakeStripe();
+  const { session, applicationId, householdId } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_wrong', amount: 2000 }));
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_right' }));
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_again' }));
+  assert.deepEqual((await outbox()).map((d) => d.id), [`T3_${applicationId}`, 'T5_pi_right', `T6_${householdId}`]);
+});
+
+test('an email the mail service refuses is marked failed and not sent again by itself', async () => {
+  const stripe = fakeStripe();
+  const { applicationId } = await approvedFamily(stripe);
+  const refused = fakeSend({ accept: false });
+  assert.equal(await email.deliverEmail(db, `T3_${applicationId}`, refused.send), 'failed');
+  const doc = (await db.collection(email.OUTBOX).doc(`T3_${applicationId}`).get()).data();
+  assert.equal(doc.status, 'failed');
+  assert.ok(doc.error);
+  assert.equal(await email.deliverEmail(db, `T3_${applicationId}`, refused.send), 'skipped');
+  assert.equal(refused.sent.length, 1);
+});
+
+test('renewals and Life approvals are worded for what they are', async () => {
+  const renewer = await person('renewmail');
+  const { householdId } = await reg.saveDraft(db, renewer, individualDraft(), NOW);
+  await review.grantComplimentary(db, STAFF, { householdId, tier: 'individual', year: YEAR - 1, reason: 'Founding member' }, NOW);
+  const renewed = await reg.renew(db, renewer, CONSENTS, NOW);
+  const mail = fakeSend();
+  assert.equal(await email.deliverEmail(db, `T3_${renewed.applicationId}`, mail.send), 'sent');
+  assert.match(mail.sent[0].html, /Thank you for renewing/);
+  assert.match(mail.sent[0].html, /\$40/);
+
+  const lifer = await person('lifemail');
+  const { applicationId } = await reg.saveDraft(db, lifer, { ...individualDraft(), tier: 'life' }, NOW);
+  await reg.submit(db, lifer, CONSENTS, NOW);
+  await review.decide(db, STAFF, { applicationId, decision: 'approve' });
+  assert.equal(await email.deliverEmail(db, `T3_${applicationId}`, mail.send), 'sent');
+  assert.equal(mail.sent[1].subject, 'Your VMSNA Life membership is approved');
+  assert.match(mail.sent[1].html, /\$1,000/);
+  assert.doesNotMatch(mail.sent[1].html, /31 December/);
+});
+
+test('a rejection queues no approval email', async () => {
+  const primary = await person('declined');
+  const { applicationId } = await reg.saveDraft(db, primary, individualDraft(), NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+  await review.decide(db, STAFF, { applicationId, decision: 'reject', reason: 'Not eligible' });
+  assert.deepEqual(await outbox(), []);
 });

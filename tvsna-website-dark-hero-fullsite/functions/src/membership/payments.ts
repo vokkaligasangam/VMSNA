@@ -43,11 +43,11 @@ import {
 } from "./config.js";
 import { syncHouseholdAccess, type AuthLike } from "./access.js";
 import { reserveMemberNumber, reserveReceiptNumber } from "./numbers.js";
+import { queueEmail } from "./email.js";
 import {
   MembershipError,
   logActivity,
   membershipDb,
-  parkedEmail,
   raiseAlert,
   requireVerified,
   type Caller,
@@ -512,6 +512,9 @@ export async function activateFromSession(
       number.commit();
       tx.update(householdRef, { memberNumber: number.value, updatedAt: FieldValue.serverTimestamp() });
     }
+    // In this transaction, so a receipt exists exactly when the payment does.
+    queueEmail(db, tx, { template: "T5", householdId, applicationId: appId, paymentId, membershipId: mId, uid: md.uid || undefined });
+    if (firstMembership) queueEmail(db, tx, { template: "T6", householdId, membershipId: mId });
     logActivity(db, tx, {
       type: "membership.paid",
       householdId,
@@ -522,9 +525,7 @@ export async function activateFromSession(
   });
 
   if (outcome.kind === "activated") {
-    logger.info(`Membership ${outcome.membershipId} activated by payment ${paymentId}`);
-    parkedEmail("T5 receipt", { householdId: outcome.householdId, applicationId: appId ?? undefined });
-    if (outcome.firstMembership) parkedEmail("T6 welcome", { householdId: outcome.householdId });
+    logger.info(`Membership ${outcome.membershipId} activated by payment ${paymentId}; receipt${outcome.firstMembership ? " and welcome" : ""} queued`);
   } else if (outcome.kind === "already") {
     logger.info(`Payment ${paymentId} already recorded; nothing to do`);
   } else {

@@ -7,7 +7,7 @@
  * failure, so no internal detail reaches the browser.
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
-import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
 import { ADMIN_EMAILS } from "../lib/admin.js";
@@ -19,6 +19,8 @@ import { syncHouseholdAccess } from "./access.js";
 import { claimPartnerSeat, getStatus, renew, saveDraft, submit, withdraw } from "./registration.js";
 import { decide, grantComplimentary, importInvites, listApplications } from "./review.js";
 import { createCheckout, type StripeLike } from "./payments.js";
+import { OUTBOX, deliverEmail } from "./email.js";
+import { SES_SERVICE_ACCOUNT, sendSes } from "../lib/mailer.js";
 
 const OPTS = { region: "us-central1" } as const;
 
@@ -128,5 +130,17 @@ export const membershipSyncAccess = onDocumentWritten(
       (event.data?.before?.get("householdId") as string | undefined);
     if (!householdId) return;
     await syncHouseholdAccess(membershipDb(), admin.auth(), householdId);
+  },
+);
+
+/**
+ * Send each queued membership email once, through Amazon SES from
+ * support@vmsna.org. Runs as the vmsna-mailer service account, the only one
+ * the AWS role trusts (see sendSes in lib/mailer.ts).
+ */
+export const membershipSendEmail = onDocumentCreated(
+  { document: `${OUTBOX}/{id}`, database: MEMBERSHIP_DB, region: "us-central1", serviceAccount: SES_SERVICE_ACCOUNT },
+  async (event) => {
+    await deliverEmail(membershipDb(), event.params.id, sendSes);
   },
 );

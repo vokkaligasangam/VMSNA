@@ -1,5 +1,7 @@
 import * as nodemailer from "nodemailer";
 import * as logger from "firebase-functions/logger";
+import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+import { STSClient, AssumeRoleWithWebIdentityCommand } from "@aws-sdk/client-sts";
 
 /**
  * Transactional email.
@@ -88,6 +90,117 @@ export async function send(options: {
     // Never rethrow into a Firestore trigger: a failed notification must not
     // roll back or retry the write that caused it.
     logger.error(`Email to ${options.to} failed: ${options.subject}`, error);
+    return false;
+  }
+}
+
+/*
+ * Amazon SES, from vmsna.org (SPF, DKIM and DMARC aligned).
+ *
+ * No AWS key is stored anywhere. A function that runs as the vmsna-mailer
+ * service account (`serviceAccount: SES_SERVICE_ACCOUNT`) asks the metadata
+ * server for a Google ID token, and AWS STS exchanges it for short-lived
+ * credentials on the role vmsna-firebase-ses-sender, which trusts only that
+ * service account and may only send as an @vmsna.org address. A function
+ * running as any other account gets AccessDenied from STS, and sendSes
+ * returns false.
+ *
+ * While the AWS account is in the SES sandbox, mail is delivered only to
+ * addresses verified in SES; anything else is rejected and logged.
+ */
+export const SES_SERVICE_ACCOUNT = "vmsna-mailer@";
+export const SES_FROM = process.env.SES_FROM || "VMSNA <support@vmsna.org>";
+const SES_REGION = process.env.SES_REGION || "us-west-2";
+const SES_ROLE_ARN =
+  process.env.SES_ROLE_ARN || "arn:aws:iam::787634431544:role/vmsna-firebase-ses-sender";
+// Must match accounts.google.com:oaud in the role's trust policy.
+const SES_AUDIENCE = process.env.SES_AUDIENCE || "vmsna-firebase-ses-sender";
+const SES_CONFIGURATION_SET = process.env.SES_CONFIGURATION_SET || "vmsna-membership";
+const METADATA_IDENTITY_URL =
+  "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity";
+const REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+type AwsCredentials = {
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken: string;
+  expiration: Date;
+};
+
+let sesCredentials: AwsCredentials | null = null;
+let assuming: Promise<AwsCredentials> | null = null;
+let sesClient: SESv2Client | null = null;
+
+async function googleIdToken(): Promise<string> {
+  const response = await fetch(`${METADATA_IDENTITY_URL}?audience=${encodeURIComponent(SES_AUDIENCE)}`, {
+    headers: { "Metadata-Flavor": "Google" },
+  });
+  if (!response.ok) throw new Error(`Metadata server refused an ID token: HTTP ${response.status}`);
+  return (await response.text()).trim();
+}
+
+async function assumeSesRole(): Promise<AwsCredentials> {
+  const sts = new STSClient({ region: SES_REGION });
+  const result = await sts.send(
+    new AssumeRoleWithWebIdentityCommand({
+      RoleArn: SES_ROLE_ARN,
+      RoleSessionName: `vmsna-${process.env.K_SERVICE || "functions"}`.replace(/[^\w+=,.@-]/g, "-").slice(0, 64),
+      WebIdentityToken: await googleIdToken(),
+      DurationSeconds: 3600,
+    }),
+  );
+  const c = result.Credentials;
+  if (!c?.AccessKeyId || !c.SecretAccessKey || !c.SessionToken || !c.Expiration) {
+    throw new Error("STS returned no credentials");
+  }
+  return {
+    accessKeyId: c.AccessKeyId,
+    secretAccessKey: c.SecretAccessKey,
+    sessionToken: c.SessionToken,
+    expiration: c.Expiration,
+  };
+}
+
+/** Credentials for SES, reused until five minutes before they expire. */
+async function sesCredentialProvider(): Promise<AwsCredentials> {
+  if (sesCredentials && sesCredentials.expiration.getTime() - Date.now() > REFRESH_MARGIN_MS) {
+    return sesCredentials;
+  }
+  assuming ??= assumeSesRole().finally(() => {
+    assuming = null;
+  });
+  sesCredentials = await assuming;
+  return sesCredentials;
+}
+
+/** Same contract as send(): true when SES accepted the message, never throws. */
+export async function sendSes(options: {
+  to: string;
+  subject: string;
+  html: string;
+  replyTo?: string;
+}): Promise<boolean> {
+  try {
+    sesClient ??= new SESv2Client({ region: SES_REGION, credentials: sesCredentialProvider });
+    const result = await sesClient.send(
+      new SendEmailCommand({
+        FromEmailAddress: SES_FROM,
+        Destination: { ToAddresses: [options.to] },
+        ReplyToAddresses: options.replyTo ? [options.replyTo] : undefined,
+        ConfigurationSetName: SES_CONFIGURATION_SET,
+        Content: {
+          Simple: {
+            Subject: { Data: options.subject, Charset: "UTF-8" },
+            Body: { Html: { Data: options.html, Charset: "UTF-8" } },
+          },
+        },
+      }),
+    );
+    logger.info(`SES accepted: ${options.subject}`, { messageId: result.MessageId });
+    return true;
+  } catch (error) {
+    // Never rethrow into a Firestore trigger, as with send().
+    logger.error(`SES email to ${options.to} failed: ${options.subject}`, error);
     return false;
   }
 }
