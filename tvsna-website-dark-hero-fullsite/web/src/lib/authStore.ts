@@ -36,20 +36,8 @@ export interface AuthState {
   See docs/RUNBOOK-admin-roles.md
 */
 const LEGACY_ADMIN_EMAILS = new Set([
-  'vikramkanagaraj@gmail.com',
   'vokkaligasangam@gmail.com',
-  'sureshgowder@gmail.com',
-  'deeppak.kambarayar@gmail.com',
-  'krishnakumarmuthian@gmail.com',
-  'muru100@gmail.com',
-  'vanithavijay@gmail.com',
   'raghuraja@gmail.com',
-  'jegan.thiru@gmail.com',
-  'skparamasivam@gmail.com',
-  'drnandeesh@hotmail.com',
-  'poornisaran@gmail.com',
-  'sivasrees@gmail.com',
-  'thirumudi@gmail.com',
 ]);
 
 let state: AuthState = {
