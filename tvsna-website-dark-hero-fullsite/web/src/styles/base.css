@@ -231,6 +231,16 @@ html[data-auth='unknown'] [data-gate~='unknown'] {
   display: contents;
 }
 
+/* Admin-only links (e.g. the header's Admin link). data-role is set from the
+   same hint; the admin pages re-check the claim themselves. */
+[data-admin-only] {
+  display: none;
+}
+
+html[data-role='admin'] [data-admin-only] {
+  display: contents;
+}
+
 /* Before the hint runs (no JS at all), show the guest view rather than nothing. */
 html:not([data-auth]) [data-gate~='guest'] {
   display: contents;

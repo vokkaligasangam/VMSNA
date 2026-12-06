@@ -39,6 +39,9 @@ const isCurrent = (href: string) =>
         <span data-gate="member">
           <a class="hdr__login" href="/resources/">Resources</a>
         </span>
+        <span data-admin-only>
+          <a class="hdr__login" href="/admin/">Admin</a>
+        </span>
         <span data-gate="member pending">
           <a class="btn btn--ghost btn--sm" href="/account/">My account</a>
         </span>
@@ -85,6 +88,9 @@ const isCurrent = (href: string) =>
           </span>
           <span data-gate="member">
             <a class="btn btn--ghost" href="/mentorship/">Mentorship</a>
+          </span>
+          <span data-admin-only>
+            <a class="btn btn--ghost" href="/admin/">Admin</a>
           </span>
           <span data-gate="member pending">
             <a class="btn btn--primary" href="/account/">My account</a>
