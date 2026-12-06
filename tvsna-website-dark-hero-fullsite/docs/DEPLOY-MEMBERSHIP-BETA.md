@@ -178,6 +178,28 @@ change only `onLegacyAdminList()`, and deploy it with
 `firebase deploy --only firestore:rules` and a temporary config.
 Don't deploy this branch's `firestore.rules` until launch.
 
+### Admin page functions (6 Dec 2026)
+
+These 7 admin functions were in the code but had never been deployed. Each
+returned 404, so Administrators and Diagnostics could not load, and Approval
+queue showed no email-verified flags. All 7 were created at about 14:12 UTC:
+
+`getVerificationStatuses`, `listAdminRoles`, `whoAmI`, `setAdminRole`,
+`diagnoseMember`, `requeueAdminNotification`, `rebuildDirectory`
+
+- All are admin-only callables. Signed out, each answers "Sign in required."
+- `rebuildDirectory` changes the directory only when an admin runs it from
+  Diagnostics, and it can preview first. Its companion trigger
+  `projectMemberToDirectory`, which runs by itself whenever a member record
+  changes, was **not** deployed.
+- Admin pages were slow mostly because of cold starts. An idle function took
+  about 1.7 s to start and 0.9 s for its first call; a warm call takes 0.3 s.
+  Commit b3cd811 runs the Overview counts in parallel and wakes
+  `membershipListApplications` while the sign-in check runs. Keeping one copy
+  always running would remove cold starts, at a monthly cost; this is not done.
+
+To undo: `firebase functions:delete <name> --region us-central1 --project vmsna-e9bd0`.
+
 ## 6. What to test
 
 Use test email addresses you control, and the Stripe test card
