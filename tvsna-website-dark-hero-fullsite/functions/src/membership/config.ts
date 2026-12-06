@@ -171,6 +171,29 @@ export function duesPriceId(tier: Tier, currency: Currency): string | undefined 
   return process.env[`STRIPE_DUES_PRICE_${tier.toUpperCase()}_${currency.toUpperCase()}`] || undefined;
 }
 
+/**
+ * What each tier's dues cost, in the currency's smallest unit. This is the
+ * check on the price IDs above: checkout refuses a configured price whose
+ * amount differs, and the webhook holds for review a payment of any other
+ * amount. Without it, a Life price ID set to the Student price would sell
+ * Life membership for $20.
+ *
+ * Must match the join page (web/src/config/membership.ts; a test compares
+ * them) and the Stripe prices. A currency left out here cannot be paid in,
+ * whatever price ID is configured for it: CAD waits for the committee to set
+ * its amounts.
+ */
+export const DUES_MINOR_UNITS: Record<Tier, Partial<Record<Currency, number>>> = {
+  student: { usd: 2_000 },
+  individual: { usd: 4_000 },
+  family: { usd: 7_500 },
+  life: { usd: 100_000 },
+};
+
+export function duesAmount(tier: Tier, currency: Currency): number | undefined {
+  return DUES_MINOR_UNITS[tier]?.[currency];
+}
+
 export function siteOrigin(): string {
   return process.env.SITE_ORIGIN || "https://vmsna.org";
 }

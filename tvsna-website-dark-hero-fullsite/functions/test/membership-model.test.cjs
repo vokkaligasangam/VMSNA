@@ -86,6 +86,17 @@ test('dues prices are the one-time STRIPE_DUES_PRICE_* settings, never the legac
   delete process.env.STRIPE_DUES_PRICE_FAMILY_USD;
 });
 
+test('the dues the server charges match the prices on the join page', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const page = fs.readFileSync(path.join(__dirname, '../../web/src/config/membership.ts'), 'utf8');
+  const shown = {};
+  for (const m of page.matchAll(/id: '(\w+)',\s*name: '[^']*',\s*price: (\d+),/g)) shown[m[1]] = Number(m[2]) * 100;
+  assert.deepEqual(Object.keys(shown).sort(), Object.keys(config.TIERS).sort(), 'every tier is on the page');
+  for (const tier of Object.keys(config.TIERS)) assert.equal(config.duesAmount(tier, 'usd'), shown[tier], tier);
+  assert.equal(config.duesAmount('family', 'cad'), undefined, 'no CAD dues until the committee sets them');
+});
+
 test('normalizeDraft trims, drops unknown fields, and ignores a primary email from the form', () => {
   const d = normalizeDraft(
     {

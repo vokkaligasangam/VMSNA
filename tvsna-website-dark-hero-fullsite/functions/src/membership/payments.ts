@@ -30,6 +30,7 @@ import {
   SYSTEM_TAG,
   TIERS,
   applicationId,
+  duesAmount,
   duesPriceId,
   isCurrency,
   isTier,
@@ -60,6 +61,9 @@ export interface StripeLike {
   customers: {
     create(params: Stripe.CustomerCreateParams, options?: Stripe.RequestOptions): Promise<{ id: string }>;
     retrieve(id: string): Promise<Stripe.Customer | Stripe.DeletedCustomer>;
+  };
+  prices: {
+    retrieve(id: string): Promise<Pick<Stripe.Price, "id" | "active" | "currency" | "type" | "unit_amount">>;
   };
   checkout: {
     sessions: {
@@ -222,10 +226,13 @@ async function releaseCheckoutLock(db: Db, applicationId: string, lockId: string
 
 /**
  * The household's Stripe customer, created once. A stored customer that was
- * not created for this household is refused rather than used: it would put
- * someone else's payment history in front of this member.
+ * made for someone else is refused rather than used: it would put another
+ * household's payment history in front of this member. One that no longer
+ * exists (deleted in the Dashboard, or from the other mode or account) is
+ * replaced, since nothing of anyone's can be shown through it.
  */
 async function customerFor(db: Db, stripe: StripeLike, p: Payable, email: string): Promise<string> {
+  let replaces: string | null = null;
   if (p.stripeCustomerId) {
     let customer: Stripe.Customer | Stripe.DeletedCustomer | null = null;
     try {
@@ -233,21 +240,26 @@ async function customerFor(db: Db, stripe: StripeLike, p: Payable, email: string
     } catch (error) {
       if ((error as { code?: string })?.code !== "resource_missing") throw error;
     }
-    const ok =
-      customer &&
-      !(customer as Stripe.DeletedCustomer).deleted &&
-      (customer as Stripe.Customer).metadata?.householdId === p.householdId &&
-      (customer as Stripe.Customer).metadata?.system === SYSTEM_TAG;
-    if (!ok) {
-      logger.warn(`Household ${p.householdId} names Stripe customer ${p.stripeCustomerId}, which is not theirs: refused`);
-      throw new MembershipError("permission-denied", "The billing record on this household does not match. Please contact us.");
+    if (!customer || (customer as Stripe.DeletedCustomer).deleted) {
+      logger.warn(`Household ${p.householdId} names Stripe customer ${p.stripeCustomerId}, which no longer exists: replacing it`);
+      replaces = p.stripeCustomerId;
+    } else {
+      const mine =
+        (customer as Stripe.Customer).metadata?.householdId === p.householdId &&
+        (customer as Stripe.Customer).metadata?.system === SYSTEM_TAG;
+      if (!mine) {
+        logger.warn(`Household ${p.householdId} names Stripe customer ${p.stripeCustomerId}, which is not theirs: refused`);
+        throw new MembershipError("permission-denied", "The billing record on this household does not match. Please contact us.");
+      }
+      return p.stripeCustomerId;
     }
-    return p.stripeCustomerId;
   }
 
+  // A replacement needs its own key: for 24 hours Stripe answers a reused key
+  // with the customer it first created, which is the one that is gone.
   const customer = await stripe.customers.create(
     { email, metadata: { system: SYSTEM_TAG, householdId: p.householdId } },
-    { idempotencyKey: `membership-household:${p.householdId}` },
+    { idempotencyKey: replaces ? `membership-household:${p.householdId}:replaces:${replaces}` : `membership-household:${p.householdId}` },
   );
   await db.collection("households").doc(p.householdId).update({ stripeCustomerId: customer.id });
   return customer.id;
@@ -277,6 +289,40 @@ export async function createCheckout(
   }
 }
 
+/**
+ * The configured Stripe price for a tier's dues, checked against what the
+ * dues cost before anyone is sent to pay it. A price ID pasted into the wrong
+ * setting, archived, recurring or in another currency is refused here, so the
+ * member is never charged the wrong amount; the webhook's amount check is the
+ * second line.
+ */
+async function checkedDuesPrice(stripe: StripeLike, tier: Tier, currency: Currency): Promise<string> {
+  const setting = `STRIPE_DUES_PRICE_${tier.toUpperCase()}_${currency.toUpperCase()}`;
+  const id = duesPriceId(tier, currency);
+  const expected = duesAmount(tier, currency);
+  if (!id || expected === undefined) {
+    logger.error(id ? `${setting} is set, but no ${tier} dues amount is defined for ${currency}` : `No Stripe price configured: ${setting}`);
+    throw new MembershipError("failed-precondition", "Payment is not available in that currency yet. Please try the other one, or contact us.");
+  }
+  let price: Awaited<ReturnType<StripeLike["prices"]["retrieve"]>>;
+  try {
+    price = await stripe.prices.retrieve(id);
+  } catch (error) {
+    if ((error as { code?: string })?.code !== "resource_missing") throw error;
+    // Usually a price from the other mode (test or live) or another account.
+    logger.error(`${setting} names ${id}, which this Stripe account does not have: checkout refused`);
+    throw new MembershipError("failed-precondition", "Payment is not available right now. Please contact us.");
+  }
+  if (!price.active || price.type !== "one_time" || price.currency !== currency || price.unit_amount !== expected) {
+    logger.error(
+      `${setting} names ${id} (${price.active ? "active" : "archived"}, ${price.type}, ${price.unit_amount} ${price.currency}), ` +
+        `but ${tier} dues are a one-time ${expected} ${currency}: checkout refused`,
+    );
+    throw new MembershipError("failed-precondition", "Payment is not available right now. Please contact us.");
+  }
+  return id;
+}
+
 async function openCheckout(
   db: Db,
   stripe: StripeLike,
@@ -284,12 +330,7 @@ async function openCheckout(
   p: Payable,
   currency: Currency,
 ): Promise<{ url: string; sessionId: string }> {
-  const price = duesPriceId(p.tier, currency);
-  if (!price) {
-    logger.error(`No Stripe price configured: STRIPE_DUES_PRICE_${p.tier.toUpperCase()}_${currency.toUpperCase()}`);
-    throw new MembershipError("failed-precondition", "Payment is not available in that currency yet. Please try the other one, or contact us.");
-  }
-
+  const price = await checkedDuesPrice(stripe, p.tier, currency);
   const customer = await customerFor(db, stripe, p, caller.email);
 
   // One open checkout per household. An older tab's session is closed, so it
@@ -430,6 +471,14 @@ export async function activateFromSession(
     }
     if (app.get("status") !== "approved") {
       return review(`The application is ${app.get("status")}, not approved.`);
+    }
+    const due = duesAmount(tier, base.currency);
+    if (base.amount !== due) {
+      return review(
+        due === undefined
+          ? `No ${tier} dues amount is defined for ${base.currency}; paid ${base.amount}.`
+          : `Paid ${base.amount} ${base.currency}, but ${tier} dues are ${due} ${base.currency}.`,
+      );
     }
     const held = [membership, life].find((m) => m?.exists && isAccess(m.get("state")));
     if (held) {

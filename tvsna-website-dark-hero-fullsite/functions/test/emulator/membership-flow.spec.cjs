@@ -83,7 +83,14 @@ function fakeStripe({ onList, beforeCreate } = {}) {
   let n = 0;
   const customers = new Map();
   const sessions = [];
-  const calls = { customerCreates: 0, expired: [] };
+  const calls = { customerCreates: 0, customerKeys: [], expired: [] };
+  // The dues prices as they are set up in Stripe, matching the env above.
+  const price = (id, unit_amount) => ({ id, active: true, type: 'one_time', currency: 'usd', unit_amount });
+  const prices = new Map([
+    ['price_individual_usd', price('price_individual_usd', 4000)],
+    ['price_family_usd', price('price_family_usd', 7500)],
+    ['price_life_usd', price('price_life_usd', 100000)],
+  ]);
   return {
     calls,
     sessions,
@@ -93,6 +100,7 @@ function fakeStripe({ onList, beforeCreate } = {}) {
         const id = `cus_${++n}`;
         customers.set(id, { id, metadata: params.metadata, email: params.email });
         assert.ok(opts?.idempotencyKey, 'customer creation carries an idempotency key');
+        calls.customerKeys.push(opts.idempotencyKey);
         return { id };
       },
       async retrieve(id) {
@@ -102,6 +110,20 @@ function fakeStripe({ onList, beforeCreate } = {}) {
       },
       _put(id, metadata) {
         customers.set(id, { id, metadata });
+      },
+      /** What Stripe returns for a customer deleted in the Dashboard. */
+      _delete(id) {
+        customers.set(id, { id, object: 'customer', deleted: true });
+      },
+    },
+    prices: {
+      async retrieve(id) {
+        const p = prices.get(id);
+        if (!p) throw Object.assign(new Error('No such price'), { code: 'resource_missing' });
+        return p;
+      },
+      _put(id, fields) {
+        prices.set(id, { ...price(id, 0), ...prices.get(id), ...fields });
       },
     },
     checkout: {
@@ -301,6 +323,57 @@ test('checkout refusals: not approved, bad currency, no price, someone else\'s c
   await rejects(pay.createCheckout(db, stripe, ok.primary, { currency: 'usd' }, NOW), 'permission-denied');
 });
 
+test('a Stripe customer deleted in the Dashboard is replaced, not a permanent refusal', async () => {
+  const stripe = fakeStripe();
+  const { primary, householdId } = await approvedFamily(stripe);
+  const first = (await db.collection('households').doc(householdId).get()).get('stripeCustomerId');
+  assert.ok(first);
+
+  stripe.customers._delete(first);
+  const { sessionId } = await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  const second = (await db.collection('households').doc(householdId).get()).get('stripeCustomerId');
+  assert.notEqual(second, first);
+  assert.equal(stripe.sessions.find((s) => s.id === sessionId).customer, second);
+  assert.equal(stripe.calls.customerCreates, 2);
+  // Not the first key: for 24 hours Stripe would answer it with the deleted customer.
+  assert.notEqual(stripe.calls.customerKeys[1], stripe.calls.customerKeys[0]);
+
+  // One that does not exist at all (the other mode, another account) is replaced the same way.
+  await db.collection('households').doc(householdId).update({ stripeCustomerId: 'cus_from_test_mode' });
+  await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  assert.equal(stripe.calls.customerCreates, 3);
+  assert.notEqual((await db.collection('households').doc(householdId).get()).get('stripeCustomerId'), 'cus_from_test_mode');
+});
+
+test('checkout refuses a configured price that is not the tier\'s dues, before anyone can pay it', async () => {
+  const stripe = fakeStripe();
+  const primary = await person('misconfig');
+  const { applicationId } = await reg.saveDraft(db, primary, { ...individualDraft(), tier: 'life' }, NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+  await review.decide(db, STAFF, { applicationId, decision: 'approve' });
+
+  // STRIPE_DUES_PRICE_LIFE_USD naming the Student price, an archived one, a recurring one, a CAD one.
+  const good = { active: true, type: 'one_time', currency: 'usd', unit_amount: 100000 };
+  for (const wrong of [{ unit_amount: 2000 }, { active: false }, { type: 'recurring' }, { currency: 'cad' }]) {
+    stripe.prices._put('price_life_usd', { ...good, ...wrong });
+    await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'failed-precondition', /not available/);
+  }
+  // And a price this Stripe account does not have.
+  process.env.STRIPE_DUES_PRICE_LIFE_USD = 'price_from_the_other_mode';
+  try {
+    await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'failed-precondition', /not available/);
+  } finally {
+    process.env.STRIPE_DUES_PRICE_LIFE_USD = 'price_life_usd';
+  }
+  assert.equal(stripe.sessions.length, 0, 'no checkout was opened');
+  assert.equal(stripe.calls.customerCreates, 0);
+
+  // Each refusal let go of the application, so the corrected price works at once.
+  stripe.prices._put('price_life_usd', good);
+  await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  assert.equal(stripe.sessions.length, 1);
+});
+
 test('a payment against an application that is not approved is recorded for review, with no membership', async () => {
   const primary = await person('early');
   const { householdId, applicationId } = await reg.saveDraft(db, primary, individualDraft(), NOW);
@@ -321,6 +394,19 @@ test('a payment whose tier differs from its application is held for review', asy
   await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_tampered', metadata: { ...session.metadata, tier: 'life' } }));
   assert.equal((await db.collection('payments').doc('pi_tampered').get()).get('needsReview'), true);
   assert.equal((await db.collection('memberships').doc(`${householdId}_life`).get()).exists, false);
+});
+
+test('a payment of any amount other than the tier\'s dues is held for review, with no membership', async () => {
+  const stripe = fakeStripe();
+  const { primary, session } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_cheap', amount: 2000 }));
+
+  const p = (await db.collection('payments').doc('pi_cheap').get()).data();
+  assert.equal(p.needsReview, true);
+  assert.match(p.reviewReason, /2000 usd.*7500 usd/);
+  assert.equal((await docs('memberships')).length, 0);
+  assert.equal((await claims(primary.uid)).memberUntil, undefined);
+  assert.deepEqual((await docs('alerts')).map((a) => a.kind), ['payment-needs-review']);
 });
 
 test('a bank debit grants nothing until it settles', async () => {
