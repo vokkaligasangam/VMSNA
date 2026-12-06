@@ -125,6 +125,11 @@ config.stripe = () => ({
   webhooks: { constructEvent: (raw) => JSON.parse(raw.toString()) },
 });
 
+// The rebuilt membership system (membership/payments.ts) sees every event
+// first. These events are not its own; this suite covers the legacy handlers
+// behind it, and functions/test/emulator covers the router itself.
+require('../lib/membership/payments.js').routeMembershipStripeEvent = async () => false;
+
 const { stripeWebhook } = require('../lib/stripe/webhook.js');
 
 let seq = 0;

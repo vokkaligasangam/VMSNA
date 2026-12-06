@@ -65,9 +65,15 @@ service cloud.firestore {
     // status and an access boolean, so it is cheap to consult from a rule.
     // It exists because membershipApplications has random document IDs, which
     // means a rule cannot look up the caller's own record.
+    //
+    // A member of the rebuilt system (the "membership" database) carries the
+    // end of their paid year in their sign-in token as memberUntil. Rules
+    // cannot read across databases, so the claim is how they get in here.
     function hasDirectoryAccess() {
       return signedIn() && (
         isAdmin() ||
+        (request.auth.token.get('memberUntil', 0) is number &&
+          request.auth.token.get('memberUntil', 0) > request.time.toMillis()) ||
         (
           exists(/databases/$(database)/documents/memberIndex/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/memberIndex/$(request.auth.uid)).data.access == true

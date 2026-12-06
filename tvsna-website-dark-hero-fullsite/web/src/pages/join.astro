@@ -1,35 +1,69 @@
 ---
+/*
+  Join: the registration form of the rebuilt membership system.
+
+  A short wizard rather than one long form: choose a membership, create and
+  verify a sign-in, tell us about yourself, your family, then review and send.
+  Each step is saved to the server as a draft (membershipSaveDraft), so a
+  half-finished application survives a closed tab and can be picked up on
+  another device. Nothing is charged here: the committee approves first, and
+  dues are paid from the account page afterwards.
+
+  The browser never writes to the database. Every step is a call to a
+  membership* Cloud Function, which validates and stores it.
+*/
+import { getCollection } from 'astro:content';
 import PageLayout from '../layouts/PageLayout.astro';
 import { tiers } from '../config/membership';
+
+const chapters = (await getCollection('chapters')).sort((a, b) => a.data.order - b.data.order);
+const steps = [
+  { id: 'tier', label: 'Membership' },
+  { id: 'signin', label: 'Sign-in' },
+  { id: 'about', label: 'About you' },
+  { id: 'family', label: 'Family' },
+  { id: 'review', label: 'Review' },
+];
 ---
 
 <PageLayout
   title="Apply for membership"
   kicker="Join the Sangam"
-  lead="Tell us about your family. A member of the committee reviews every application — you are not charged anything at this stage."
+  lead="Tell us about your family. A member of the committee reviews every application, and nothing is charged until it is approved."
   description="Apply to join Vokkaliga Mahajana Sangam North America. Membership is open to Tamil Nadu Vokkaliga families across the US, Canada and India."
   trust={['Nothing is charged now', 'Reviewed by the committee', 'Your address is never shown']}
   overlap
 >
   <section>
     <div class="container join">
-      <div data-gate="member pending">
-        <div class="sheet lift already">
-          <p class="status" data-tone="info">
-            You are already signed in. <a href="/account/">Go to your account</a>.
-          </p>
+      <div class="sheet lift wiz" id="wiz" data-step="loading">
+        <ol class="wiz__steps" aria-label="Steps">
+          {steps.map((s) => <li data-step-label={s.id}>{s.label}</li>)}
+        </ol>
+
+        <p class="status" data-status hidden role="status"></p>
+
+        <div class="wiz__panel" data-panel="loading">
+          <div class="gate-loading" aria-hidden="true">
+            <span class="gate-loading__bar"></span>
+            <span class="gate-loading__bar"></span>
+          </div>
         </div>
-      </div>
 
-      <div data-gate="guest rejected unknown">
-        <form id="join-form" class="sheet lift" novalidate>
-          <p class="status" data-form-status hidden></p>
+        <div class="wiz__panel notice" data-panel="notice" hidden>
+          <h2 data-notice-title></h2>
+          <p data-notice-body></p>
+          <p class="wiz__nav" data-notice-cta></p>
+        </div>
 
-          <fieldset class="group">
-            <legend>Your membership</legend>
+        <form id="join-form" novalidate>
+          <!-- 1. Membership -->
+          <fieldset class="group wiz__panel" data-panel="tier" hidden>
+            <legend>Choose your membership</legend>
             <p class="group__intro">
-              Choose the membership you would like. Nothing is charged now — you
-              confirm it, and can still change it, when you pay after approval.{' '}
+              Membership runs for the calendar year and is valid through 31 December
+              <span data-year></span>. Life membership is paid once and never ends.
+              Nothing is charged now.
               <a href="/membership/#compare" target="_blank" rel="noopener">Compare memberships</a>
             </p>
             <div class="tierpick" role="radiogroup" aria-required="true">
@@ -44,7 +78,7 @@ import { tiers } from '../config/membership';
                       </span>
                       <span class="tierpick__price">
                         ${t.price.toLocaleString('en-US')}
-                        <span>{t.cadence === 'year' ? '/ year' : 'one time'}</span>
+                        <span>{t.cadence === 'year' ? 'for the year' : 'once, for life'}</span>
                       </span>
                       <span class="tierpick__who">{t.who}</span>
                     </span>
@@ -52,79 +86,94 @@ import { tiers } from '../config/membership';
                 ))
               }
             </div>
+            <div class="wiz__nav">
+              <button class="btn btn--primary" type="button" data-next="tier">Continue</button>
+            </div>
           </fieldset>
 
-          <fieldset class="group">
+          <!-- 2. Sign-in -->
+          <fieldset class="group wiz__panel" data-panel="signin" hidden>
+            <legend>Your sign-in</legend>
+            <div data-signin="create">
+              <p class="group__intro">
+                Your application is saved to your own sign-in, so you can finish it
+                later and see the committee's decision. Already have one?
+                <a href="/login/?next=/join/">Sign in instead</a>.
+              </p>
+              <div class="field">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" required autocomplete="email" />
+                <span class="field__hint">We send a link to check it is yours before anything is saved.</span>
+              </div>
+              <div class="field">
+                <label for="password">Choose a password</label>
+                <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" />
+                <span class="field__hint">At least 8 characters.</span>
+              </div>
+              <div class="wiz__nav">
+                <button class="btn btn--ghost" type="button" data-back="signin">Back</button>
+                <button class="btn btn--primary" type="button" data-create>Create my sign-in</button>
+              </div>
+            </div>
+            <div data-signin="verify" hidden>
+              <p class="group__intro">
+                We sent a link to <strong data-verify-email></strong>. Open it, then
+                come back here. Check your spam folder if it has not arrived in a few
+                minutes.
+              </p>
+              <div class="wiz__nav">
+                <button class="btn btn--primary" type="button" data-verified>I have opened the link</button>
+                <button class="btn btn--ghost" type="button" data-resend>Send it again</button>
+              </div>
+            </div>
+          </fieldset>
+
+          <!-- 3. About you -->
+          <fieldset class="group wiz__panel" data-panel="about" hidden>
             <legend>About you</legend>
+            <p class="group__intro" data-welcome hidden></p>
             <div class="field">
-              <label for="name">Full name</label>
-              <input id="name" name="name" type="text" required autocomplete="name" />
-            </div>
-            <div class="field">
-              <label for="origin_self">Native place</label>
-              <input id="origin_self" name="origin_self" type="text" placeholder="Odaipatti, Theni district" />
-              <span class="field__hint">The village or district your family comes from. Other members search by this.</span>
-            </div>
-            <div class="field">
-              <label for="profession">Profession, and anything you can offer the community <span class="field__optional">(optional)</span></label>
-              <input id="profession" name="profession" type="text" placeholder="Paediatrician · can teach classical dance" />
-            </div>
-            <div class="field">
-              <label for="profile_url">LinkedIn, business or personal links <span class="field__optional">(optional)</span></label>
-              <input id="profile_url" name="profile_url" type="text" placeholder="https://linkedin.com/in/yourname, https://yoursite.com" />
-            </div>
-          </fieldset>
-
-          <fieldset class="group">
-            <legend>Your family</legend>
-            <div class="field">
-              <label for="spouse_name">Spouse's name <span class="field__optional">(optional)</span></label>
-              <input id="spouse_name" name="spouse_name" type="text" />
+              <label for="p-name">Full name</label>
+              <input id="p-name" data-f="primary.name" type="text" required maxlength="120" autocomplete="name" />
             </div>
             <div class="field-row">
               <div class="field">
-                <label for="spouse_email">Spouse's email <span class="field__optional">(optional)</span></label>
-                <input id="spouse_email" name="spouse_email" type="email" />
+                <label for="p-phone">Phone <span class="field__optional">(optional)</span></label>
+                <input id="p-phone" data-f="primary.phone" type="tel" maxlength="40" autocomplete="tel" />
               </div>
               <div class="field">
-                <label for="spouse_phone">Spouse's phone <span class="field__optional">(optional)</span></label>
-                <input id="spouse_phone" name="spouse_phone" type="tel" />
+                <label for="p-native">Native place <span class="field__optional">(optional)</span></label>
+                <input id="p-native" data-f="primary.nativePlace" type="text" maxlength="120" placeholder="Odaipatti, Theni district" />
               </div>
             </div>
             <div class="field">
-              <label for="origin_spouse">Spouse's native place <span class="field__optional">(optional)</span></label>
-              <input id="origin_spouse" name="origin_spouse" type="text" placeholder="Thadagam, Coimbatore district" />
+              <label for="p-profession">Profession, and anything you can offer the community <span class="field__optional">(optional)</span></label>
+              <input id="p-profession" data-f="primary.profession" type="text" maxlength="160" placeholder="Paediatrician · can teach classical dance" />
             </div>
             <div class="field">
-              <label for="spouse_profession">Spouse's profession and offerings <span class="field__optional">(optional)</span></label>
-              <input id="spouse_profession" name="spouse_profession" type="text" />
+              <label for="p-links">LinkedIn, business or personal links <span class="field__optional">(optional)</span></label>
+              <input id="p-links" data-f="primary.profileUrl" type="text" maxlength="300" placeholder="https://linkedin.com/in/yourname" />
+              <span class="field__hint">Each link starts with https://. Separate several with commas.</span>
             </div>
-            <div class="field">
-              <label for="spouse_profile_url">Spouse's links <span class="field__optional">(optional)</span></label>
-              <input id="spouse_profile_url" name="spouse_profile_url" type="text" />
-            </div>
-            <div class="field">
-              <label for="children_details">Children <span class="field__optional">(optional)</span></label>
-              <textarea id="children_details" name="children_details" rows="3" placeholder="Names and ages"></textarea>
-              <span class="field__hint">Used for youth programmes and scholarships. Never shown in the member directory.</span>
-            </div>
-          </fieldset>
 
-          <fieldset class="group">
-            <legend>Where you live</legend>
+            <h3 class="wiz__sub">Where you live</h3>
             <div class="field">
-              <label for="street">Street address</label>
-              <input id="street" name="street" type="text" required autocomplete="street-address" />
+              <label for="a-line1">Street address</label>
+              <input id="a-line1" data-f="address.line1" type="text" required maxlength="160" autocomplete="address-line1" />
               <span class="field__hint">Never shown to other members. Used for chapter assignment and postal mail.</span>
             </div>
+            <div class="field">
+              <label for="a-line2">Apartment, suite <span class="field__optional">(optional)</span></label>
+              <input id="a-line2" data-f="address.line2" type="text" maxlength="160" autocomplete="address-line2" />
+            </div>
             <div class="field-row">
               <div class="field">
-                <label for="city">City</label>
-                <input id="city" name="city" type="text" required autocomplete="address-level2" />
+                <label for="a-city">City</label>
+                <input id="a-city" data-f="address.city" type="text" required maxlength="80" autocomplete="address-level2" />
               </div>
               <div class="field">
-                <label for="country">Country</label>
-                <select id="country" name="country" required>
+                <label for="a-country">Country</label>
+                <select id="a-country" data-f="address.country" required>
                   <option value="US">United States</option>
                   <option value="CA">Canada</option>
                   <option value="IN">India</option>
@@ -133,224 +182,882 @@ import { tiers } from '../config/membership';
             </div>
             <div class="field-row">
               <div class="field">
-                <label for="state" id="state-label">State</label>
-                <input id="state" name="state" type="text" required autocomplete="address-level1" />
+                <label for="a-region" data-region-label>State</label>
+                <input id="a-region" data-f="address.region" type="text" required maxlength="60" autocomplete="address-level1" />
               </div>
               <div class="field">
-                <label for="zip" id="zip-label">ZIP code</label>
-                <input id="zip" name="zip" type="text" required autocomplete="postal-code" />
+                <label for="a-postal" data-postal-label>ZIP code</label>
+                <input id="a-postal" data-f="address.postalCode" type="text" required maxlength="20" autocomplete="postal-code" />
               </div>
             </div>
             <div class="field">
-              <label for="phone">Phone <span class="field__optional">(optional)</span></label>
-              <input id="phone" name="phone" type="tel" autocomplete="tel" />
+              <label for="chapter">Chapter</label>
+              <select id="chapter" data-f="chapter">
+                <option value="">Not sure: please assign me</option>
+                {chapters.map((c) => <option value={c.id}>{c.data.name}</option>)}
+              </select>
+            </div>
+            <div class="wiz__nav">
+              <button class="btn btn--ghost" type="button" data-back="about">Back</button>
+              <button class="btn btn--primary" type="button" data-next="about">Save and continue</button>
             </div>
           </fieldset>
 
-          <fieldset class="group">
-            <legend>Directory privacy</legend>
+          <!-- 4. Family (Family and Life only) -->
+          <fieldset class="group wiz__panel" data-panel="family" hidden>
+            <legend>Your family</legend>
+            <h3 class="wiz__sub">Spouse or partner <span class="field__optional">(optional)</span></h3>
             <p class="group__intro">
-              What may other approved members see about you? Your street address,
-              postcode and any details about your children are never shown, at
-              either setting. You can change this at any time.
+              Give their email and, once the committee approves your application, they
+              can sign in with their own account and join your household. Leave this
+              blank if it is just you and your children.
             </p>
-            <label class="choice">
-              <input type="radio" name="privacy" value="full" checked />
-              <span>
-                <strong>Full profile</strong><br />
-                <span class="choice__note">Name, city and state, native place, profession and contact details.</span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="privacy" value="limited" />
-              <span>
-                <strong>Limited profile</strong><br />
-                <span class="choice__note">Name and state only. Nothing else is sent to other members' browsers.</span>
-              </span>
-            </label>
-          </fieldset>
-
-          <fieldset class="group">
-            <legend>Your account</legend>
-            <div class="field">
-              <label for="email">Email</label>
-              <input id="email" name="email" type="email" required autocomplete="email" />
-              <span class="field__hint">You will be asked to verify this address before the committee sees your application.</span>
+            <div class="field-row">
+              <div class="field">
+                <label for="s-name">Name</label>
+                <input id="s-name" data-f="partner.name" type="text" maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="s-email">Email</label>
+                <input id="s-email" data-f="partner.email" type="email" maxlength="200" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="s-phone">Phone</label>
+                <input id="s-phone" data-f="partner.phone" type="tel" maxlength="40" />
+              </div>
+              <div class="field">
+                <label for="s-native">Native place</label>
+                <input id="s-native" data-f="partner.nativePlace" type="text" maxlength="120" />
+              </div>
             </div>
             <div class="field">
-              <label for="password">Choose a password</label>
-              <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" />
-              <span class="field__hint">At least 8 characters.</span>
+              <label for="s-profession">Profession and offerings</label>
+              <input id="s-profession" data-f="partner.profession" type="text" maxlength="160" />
+            </div>
+            <div class="field">
+              <label for="s-links">Links</label>
+              <input id="s-links" data-f="partner.profileUrl" type="text" maxlength="300" />
+            </div>
+
+            <h3 class="wiz__sub">Children <span class="field__optional">(optional)</span></h3>
+            <p class="group__intro">
+              A first name and birth year only, for youth programmes and scholarships.
+              Children are never shown in the member directory.
+            </p>
+            <p class="group__intro legacy-note" data-children-note hidden></p>
+            <div class="kids" data-kids></div>
+            <button class="btn btn--ghost btn--sm" type="button" data-add-child>Add a child</button>
+            <div class="wiz__nav">
+              <button class="btn btn--ghost" type="button" data-back="family">Back</button>
+              <button class="btn btn--primary" type="button" data-next="family">Save and continue</button>
             </div>
           </fieldset>
 
-          <div class="join__foot">
-            <button class="btn btn--primary join__submit" type="submit">Submit application</button>
-            <p class="foot">
-              Already applied? <a href="/login/">Sign in instead</a>.
+          <!-- 5. Review -->
+          <fieldset class="group wiz__panel" data-panel="review" hidden>
+            <legend>Review and send</legend>
+            <dl class="summary" data-summary></dl>
+
+            <h3 class="wiz__sub">Directory privacy</h3>
+            <p class="group__intro">
+              What may other members see? Your street address, postal code and
+              children are never shown, at either setting. You can change this later.
             </p>
-          </div>
+            <label class="choice">
+              <input type="radio" name="visibility" value="full" checked />
+              <span><strong>Full profile</strong><br /><span class="choice__note">Name, city and state, native place, profession and contact details.</span></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="visibility" value="limited" />
+              <span><strong>Limited profile</strong><br /><span class="choice__note">Name and state only.</span></span>
+            </label>
+
+            <h3 class="wiz__sub">Before you send it</h3>
+            <label class="check">
+              <input type="checkbox" name="c-bylaws" />
+              <span>I agree to follow the VMSNA bylaws. (<a href="/contact/">Ask us</a> for a copy.)</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" name="c-privacy" />
+              <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>.</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" name="c-dues" />
+              <span>I understand dues are paid after the committee approves, are valid through 31 December <span data-year></span> (Life: for life), and are not refundable.</span>
+            </label>
+            <div class="wiz__nav">
+              <button class="btn btn--ghost" type="button" data-back="review">Back</button>
+              <button class="btn btn--primary join__submit" type="button" data-submit>Send my application</button>
+            </div>
+          </fieldset>
         </form>
-
-        <aside class="rail" aria-label="About applying">
-          <div>
-            <h2 class="rail__h">How joining works</h2>
-            <ol class="timeline">
-              <li><strong>Apply</strong><span>Fill in this form. Nothing is charged.</span></li>
-              <li><strong>Verify your email</strong><span>Click the link we send you, so the committee can see your application.</span></li>
-              <li><strong>Committee review</strong><span>A committee member checks every application, usually within a week.</span></li>
-              <li><strong>Activate</strong><span>Once approved, choose your membership and the directory opens.</span></li>
-            </ol>
-          </div>
-
-          <ul class="promises">
-            <li class="promise">
-              <span class="icon-tile" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
-              </span>
-              <span>
-                <strong>Private by design</strong>
-                <span>Your street address, postcode and children's details are never shown in the directory.</span>
-              </span>
-            </li>
-            <li class="promise">
-              <span class="icon-tile" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5h4l10-10-4-4-10 10Z"/><path d="m13 7 4 4"/></svg>
-              </span>
-              <span>
-                <strong>Change your mind any time</strong>
-                <span>Update your details and directory privacy from your account.</span>
-              </span>
-            </li>
-          </ul>
-
-          <p class="rail__alt">
-            <a href="/membership/#compare">Compare memberships</a> · <a href="/contact/">Questions?</a>
-          </p>
-        </aside>
       </div>
+
+      <aside class="rail" aria-label="About applying">
+        <div>
+          <h2 class="rail__h">How joining works</h2>
+          <ol class="timeline">
+            <li><strong>Apply</strong><span>Fill in this form. It is saved as you go.</span></li>
+            <li><strong>Committee review</strong><span>A committee member checks every application, usually within a week. We email you either way.</span></li>
+            <li><strong>Pay your dues</strong><span>Once approved, pay from your account page, in US or Canadian dollars.</span></li>
+            <li><strong>Welcome</strong><span>The directory and member pages open as soon as the payment goes through.</span></li>
+          </ol>
+        </div>
+        <ul class="promises">
+          <li class="promise">
+            <span class="icon-tile" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+            </span>
+            <span>
+              <strong>Private by design</strong>
+              <span>Your street address, postal code and children are never shown in the directory.</span>
+            </span>
+          </li>
+          <li class="promise">
+            <span class="icon-tile" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg>
+            </span>
+            <span>
+              <strong>Members before</strong>
+              <span>If the committee approved you in the old system, sign in with the same email: your details are filled in and there is no second review.</span>
+            </span>
+          </li>
+        </ul>
+        <p class="rail__alt">
+          <a href="/membership/#compare">Compare memberships</a> · <a href="/contact/">Questions?</a>
+        </p>
+      </aside>
     </div>
   </section>
 </PageLayout>
 
 <script>
-  import { startAuth } from '../lib/authStore';
-  startAuth();
+  import { startAuth, onAuth } from '../lib/authStore';
+  import * as api from '../lib/membershipApi';
+  import type { User } from 'firebase/auth';
 
-  const form = document.getElementById('join-form') as HTMLFormElement | null;
-  if (form) {
-    const box = form.querySelector<HTMLElement>('[data-form-status]')!;
-    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    const country = document.getElementById('country') as HTMLSelectElement;
-    const stateLabel = document.getElementById('state-label')!;
-    const zipLabel = document.getElementById('zip-label')!;
+  type Step = 'loading' | 'notice' | 'tier' | 'signin' | 'about' | 'family' | 'review';
+  const FLOW: Step[] = ['tier', 'signin', 'about', 'family', 'review'];
+  const TWO_ADULTS = new Set(['family', 'life']);
+  const TIER_KEY = 'vmsna.join.tier';
 
-    // "CA" in a free-text state box is ambiguous between California and Canada,
-    // so the labels follow the selected country.
-    const regionNames: Record<string, [string, string]> = {
+  const wiz = document.getElementById('wiz')!;
+  const form = document.getElementById('join-form') as HTMLFormElement;
+  const statusBox = wiz.querySelector<HTMLElement>('[data-status]')!;
+  const kids = wiz.querySelector<HTMLElement>('[data-kids]')!;
+
+  let user: User | null = null;
+  let verified = false;
+  let loaded = false; // the server's view of this person has been read
+  let busy = false;
+
+  // ------------------------------------------------------------ helpers
+
+  function say(tone: 'success' | 'error' | 'info', message: string) {
+    statusBox.hidden = false;
+    statusBox.dataset.tone = tone;
+    statusBox.textContent = message;
+    statusBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function quiet() {
+    statusBox.hidden = true;
+  }
+
+  function show(step: Step) {
+    wiz.dataset.step = step;
+    wiz.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => {
+      p.hidden = p.dataset.panel !== step;
+    });
+    wiz.querySelectorAll<HTMLElement>('[data-step-label]').forEach((li) => {
+      const i = FLOW.indexOf(li.dataset.stepLabel as Step);
+      const at = FLOW.indexOf(step);
+      li.dataset.state = i === at ? 'current' : i < at ? 'done' : 'todo';
+      if (i === at) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+      // Steps that do not apply to this application are struck from the list.
+      li.hidden = (li.dataset.stepLabel === 'family' && !hasFamily()) || (li.dataset.stepLabel === 'signin' && verified);
+    });
+    const legend = wiz.querySelector<HTMLElement>(`[data-panel="${step}"] legend, [data-panel="${step}"] h2`);
+    legend?.setAttribute('tabindex', '-1');
+    legend?.focus({ preventScroll: true });
+    wiz.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  function notice(title: string, body: string, ctas: { label: string; href?: string; onClick?: () => void; primary?: boolean }[]) {
+    wiz.querySelector('[data-notice-title]')!.textContent = title;
+    wiz.querySelector('[data-notice-body]')!.textContent = body;
+    const box = wiz.querySelector<HTMLElement>('[data-notice-cta]')!;
+    box.replaceChildren(
+      ...ctas.map((c) => {
+        const el = c.href ? document.createElement('a') : document.createElement('button');
+        el.className = `btn ${c.primary ? 'btn--primary' : 'btn--ghost'}`;
+        el.textContent = c.label;
+        if (c.href) (el as HTMLAnchorElement).href = c.href;
+        else {
+          (el as HTMLButtonElement).type = 'button';
+          el.addEventListener('click', () => c.onClick?.());
+        }
+        return el;
+      }),
+    );
+    show('notice');
+  }
+
+  const field = (path: string) => form.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${path}"]`)!;
+  const val = (path: string) => field(path).value.trim();
+
+  function tier(): api.TierId | null {
+    return (form.querySelector<HTMLInputElement>('input[name="tier"]:checked')?.value as api.TierId) ?? null;
+  }
+
+  function setTier(id: string | null | undefined) {
+    const input = id ? form.querySelector<HTMLInputElement>(`input[name="tier"][value="${CSS.escape(id)}"]`) : null;
+    if (input) input.checked = true;
+  }
+
+  const hasFamily = () => TWO_ADULTS.has(tier() ?? '');
+
+  // ------------------------------------------------------------ children
+
+  const thisYear = new Date().getFullYear();
+
+  function addChild(child: { firstName?: string; birthYear?: number | string } = {}) {
+    const row = document.createElement('div');
+    row.className = 'kid';
+    const n = kids.children.length + 1;
+
+    const name = document.createElement('input');
+    name.type = 'text';
+    name.maxLength = 60;
+    name.placeholder = 'First name';
+    name.setAttribute('aria-label', `Child ${n} first name`);
+    name.dataset.kid = 'firstName';
+    name.value = child.firstName ?? '';
+
+    const year = document.createElement('select');
+    year.setAttribute('aria-label', `Child ${n} birth year`);
+    year.dataset.kid = 'birthYear';
+    year.append(new Option('Birth year', ''));
+    for (let y = thisYear; y >= thisYear - 30; y--) year.append(new Option(String(y), String(y)));
+    year.value = child.birthYear ? String(child.birthYear) : '';
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn--ghost btn--sm';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => row.remove());
+
+    row.append(name, year, remove);
+    kids.append(row);
+  }
+
+  function readChildren(): api.Child[] {
+    return [...kids.querySelectorAll<HTMLElement>('.kid')]
+      .map((row) => ({
+        firstName: row.querySelector<HTMLInputElement>('[data-kid="firstName"]')!.value.trim(),
+        birthYear: row.querySelector<HTMLSelectElement>('[data-kid="birthYear"]')!.value,
+      }))
+      .filter((c) => c.firstName || c.birthYear);
+  }
+
+  // ------------------------------------------------------------ draft
+
+  function readDraft(): api.Draft {
+    const family = hasFamily();
+    const partner: api.Person = {
+      name: val('partner.name'),
+      email: val('partner.email'),
+      phone: val('partner.phone'),
+      profession: val('partner.profession'),
+      profileUrl: val('partner.profileUrl'),
+      nativePlace: val('partner.nativePlace'),
+    };
+    return {
+      tier: tier(),
+      primary: {
+        name: val('primary.name'),
+        email: '', // the server uses the verified sign-in address
+        phone: val('primary.phone'),
+        profession: val('primary.profession'),
+        profileUrl: val('primary.profileUrl'),
+        nativePlace: val('primary.nativePlace'),
+      },
+      // A one-adult membership sends no partner or children, so switching
+      // tiers cannot leave details behind that would block the submission.
+      partner: family && Object.values(partner).some(Boolean) ? partner : null,
+      children: family ? readChildren() : [],
+      address: {
+        line1: val('address.line1'),
+        line2: val('address.line2'),
+        city: val('address.city'),
+        region: val('address.region'),
+        postalCode: val('address.postalCode'),
+        country: val('address.country'),
+      },
+      chapter: val('chapter'),
+      directoryVisibility:
+        (form.querySelector<HTMLInputElement>('input[name="visibility"]:checked')?.value as 'full' | 'limited') ?? 'full',
+    };
+  }
+
+  function fillDraft(d: Partial<api.Draft> & { primary?: Partial<api.Person>; partner?: Partial<api.Person> | null }) {
+    const set = (path: string, value: unknown) => {
+      if (value !== undefined && value !== null && value !== '') field(path).value = String(value);
+    };
+    setTier(d.tier ?? null);
+    for (const k of ['name', 'phone', 'profession', 'profileUrl', 'nativePlace'] as const) set(`primary.${k}`, d.primary?.[k]);
+    for (const k of ['name', 'email', 'phone', 'profession', 'profileUrl', 'nativePlace'] as const) set(`partner.${k}`, d.partner?.[k]);
+    for (const k of ['line1', 'line2', 'city', 'region', 'postalCode', 'country'] as const) set(`address.${k}`, d.address?.[k]);
+    set('chapter', d.chapter);
+    if (d.children?.length) {
+      kids.replaceChildren();
+      d.children.forEach((c) => addChild(c));
+    }
+    if (d.directoryVisibility) {
+      const v = form.querySelector<HTMLInputElement>(`input[name="visibility"][value="${d.directoryVisibility}"]`);
+      if (v) v.checked = true;
+    }
+    relabelRegion();
+  }
+
+  function relabelRegion() {
+    const names: Record<string, [string, string]> = {
       US: ['State', 'ZIP code'],
       CA: ['Province', 'Postal code'],
       IN: ['State', 'PIN code'],
     };
-    // Preselect the tier the visitor clicked on the Membership page.
-    const wanted = new URLSearchParams(location.search).get('tier');
-    const preset = form.querySelector<HTMLInputElement>(`input[name="tier"][value="${CSS.escape(wanted ?? '')}"]`);
-    if (preset) preset.checked = true;
+    const [r, p] = names[val('address.country')] ?? names.US;
+    wiz.querySelector('[data-region-label]')!.textContent = r;
+    wiz.querySelector('[data-postal-label]')!.textContent = p;
+  }
 
-    country.addEventListener('change', () => {
-      const [s, z] = regionNames[country.value] ?? regionNames.US;
-      stateLabel.textContent = s;
-      zipLabel.textContent = z;
-    });
-
-    function say(tone: 'success' | 'error' | 'info', message: string) {
-      box.hidden = false;
-      box.dataset.tone = tone;
-      box.textContent = message;
-      box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  async function save(): Promise<boolean> {
+    try {
+      await api.saveDraft(readDraft());
+      return true;
+    } catch (error) {
+      say('error', api.readableError(error));
+      return false;
     }
+  }
 
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!form.querySelector('input[name="tier"]:checked')) {
-        say('error', 'Please choose a membership at the top of the form.');
-        form.querySelector<HTMLInputElement>('input[name="tier"]')?.focus();
+  /** The browser's own checks for the fields on this step, before asking the server. */
+  function valid(step: Step): boolean {
+    const panel = wiz.querySelector<HTMLElement>(`[data-panel="${step}"]`)!;
+    for (const el of panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) {
+      if (!el.checkValidity()) {
+        el.reportValidity();
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function summary() {
+    const d = readDraft();
+    const rows: [string, string][] = [
+      ['Membership', d.tier ? d.tier[0].toUpperCase() + d.tier.slice(1) : '—'],
+      ['Name', d.primary.name],
+      ['Email', user?.email ?? ''],
+      ['Address', [d.address.line1, d.address.line2, d.address.city, d.address.region, d.address.postalCode, d.address.country].filter(Boolean).join(', ')],
+      ['Chapter', field('chapter').selectedOptions[0]?.textContent ?? ''],
+    ];
+    if (d.partner) rows.push(['Spouse or partner', [d.partner.name, d.partner.email].filter(Boolean).join(' · ')]);
+    if (d.children.length) rows.push(['Children', d.children.map((c) => `${c.firstName} (${c.birthYear})`).join(', ')]);
+    const dl = wiz.querySelector<HTMLElement>('[data-summary]')!;
+    dl.replaceChildren(
+      ...rows.map(([k, v]) => {
+        const wrap = document.createElement('div');
+        const dt = document.createElement('dt');
+        dt.textContent = k;
+        const dd = document.createElement('dd');
+        dd.textContent = v || '—';
+        wrap.append(dt, dd);
+        return wrap;
+      }),
+    );
+  }
+
+  // ------------------------------------------------------------ flow
+
+  function after(step: Step): Step {
+    if (step === 'tier') return verified && loaded ? 'about' : 'signin';
+    if (step === 'signin') return 'about';
+    if (step === 'about') return hasFamily() ? 'family' : 'review';
+    return 'review';
+  }
+
+  function before(step: Step): Step {
+    if (step === 'review') return hasFamily() ? 'family' : 'about';
+    if (step === 'family') return 'about';
+    return 'tier';
+  }
+
+  async function next(step: Step) {
+    if (busy) return;
+    quiet();
+    if (step === 'tier') {
+      if (!tier()) {
+        say('error', 'Please choose a membership.');
         return;
       }
-      if (!form.reportValidity()) return;
-
-      submit.disabled = true;
-      submit.textContent = 'Submitting…';
-
-      const f = new FormData(form);
-      const email = String(f.get('email')).trim();
-      const password = String(f.get('password'));
-
-      const application = {
-        name: String(f.get('name')).trim(),
-        nativePlaceSelf: String(f.get('origin_self') ?? '').trim(),
-        spouseName: String(f.get('spouse_name') ?? '').trim(),
-        nativePlaceSpouse: String(f.get('origin_spouse') ?? '').trim(),
-        email,
-        spouseEmail: String(f.get('spouse_email') ?? '').trim(),
-        childrenDetails: String(f.get('children_details') ?? '').trim(),
-        street: String(f.get('street')).trim(),
-        city: String(f.get('city')).trim(),
-        state: String(f.get('state')).trim(),
-        country: String(f.get('country')),
-        zip: String(f.get('zip')).trim(),
-        phone: String(f.get('phone') ?? '').trim(),
-        spousePhone: String(f.get('spouse_phone') ?? '').trim(),
-        profession: String(f.get('profession') ?? '').trim(),
-        profileUrl: String(f.get('profile_url') ?? '').trim(),
-        spouseProfession: String(f.get('spouse_profession') ?? '').trim(),
-        spouseProfileUrl: String(f.get('spouse_profile_url') ?? '').trim(),
-        privacyLevel: String(f.get('privacy') ?? 'full'),
-        tier: String(f.get('tier')),
-        status: 'pending',
-        adminNotified: false,
-      };
-
-      try {
-        const [{ auth, db }, authMod, fsMod] = await Promise.all([
-          import('../lib/firebase'),
-          import('firebase/auth'),
-          import('firebase/firestore'),
-        ]);
-
-        const cred = await authMod.createUserWithEmailAndPassword(auth(), email, password);
-        await authMod.sendEmailVerification(cred.user);
-
-        await fsMod.addDoc(fsMod.collection(db(), 'membershipApplications'), {
-          ...application,
-          userId: cred.user.uid,
-          submittedAt: fsMod.serverTimestamp(),
-        });
-
-        // Signed out deliberately: the account is unusable until verified, and
-        // leaving them signed in makes the next screen misleading.
-        await authMod.signOut(auth());
-        location.assign('/join/submitted/');
-      } catch (error: any) {
-        const code = error?.code ?? '';
-        say(
-          'error',
-          code === 'auth/email-already-in-use'
-            ? 'That email already has an account. Sign in instead, or use "Forgot your password?" on the sign-in page.'
-            : code === 'auth/weak-password'
-              ? 'Please choose a password of at least 8 characters.'
-              : code === 'auth/invalid-email'
-                ? 'That email address does not look right.'
-                : 'Something went wrong submitting your application. Please try again, or email info@vmsna.org.',
-        );
-        submit.disabled = false;
-        submit.textContent = 'Submit application';
-      }
-    });
+      localStorage.setItem(TIER_KEY, tier()!);
+      show(after('tier'));
+      return;
+    }
+    if (!valid(step)) return;
+    busy = true;
+    try {
+      if (!(await save())) return;
+      const to = after(step);
+      if (to === 'review') summary();
+      show(to);
+    } finally {
+      busy = false;
+    }
   }
+
+  async function send() {
+    if (busy) return;
+    quiet();
+    const consents = {
+      bylaws: form.querySelector<HTMLInputElement>('[name="c-bylaws"]')!.checked,
+      privacy: form.querySelector<HTMLInputElement>('[name="c-privacy"]')!.checked,
+      dues: form.querySelector<HTMLInputElement>('[name="c-dues"]')!.checked,
+    };
+    if (!consents.bylaws || !consents.privacy || !consents.dues) {
+      say('error', 'Please confirm each statement before sending.');
+      return;
+    }
+    busy = true;
+    const button = wiz.querySelector<HTMLButtonElement>('[data-submit]')!;
+    button.disabled = true;
+    button.textContent = 'Sending…';
+    try {
+      if (!(await save())) return;
+      const result = await api.submitApplication(consents);
+      localStorage.removeItem(TIER_KEY);
+      if (result.status === 'approved') {
+        notice(
+          'Welcome back: you are approved',
+          result.autoApproved === 'renewal'
+            ? 'You were a member last year, so there is no committee review. You can pay your dues now.'
+            : 'The committee approved you before, so there is no second review. You can pay your dues now.',
+          [{ label: 'Pay my dues', href: '/account/', primary: true }],
+        );
+      } else {
+        notice(
+          'Your application is with the committee',
+          'Thank you. A committee member will review it, usually within a week, and we will email you the outcome. You can see where it stands on your account page.',
+          [{ label: 'Go to my account', href: '/account/', primary: true }],
+        );
+      }
+    } catch (error) {
+      say('error', api.readableError(error));
+    } finally {
+      busy = false;
+      button.disabled = false;
+      button.textContent = 'Send my application';
+    }
+  }
+
+  /** Read what the server already knows about this person, and pick the right place to start. */
+  async function load() {
+    let status: api.Status;
+    try {
+      status = await api.getStatus();
+    } catch (error) {
+      notice('We could not load your application', api.readableError(error), [{ label: 'Try again', onClick: () => location.reload(), primary: true }]);
+      return;
+    }
+    wiz.querySelectorAll('[data-year]').forEach((el) => (el.textContent = String(status.year)));
+
+    if (status.account?.role === 'partner') {
+      notice('You are part of a household membership', 'Your spouse or partner manages the application. Your account page shows where it stands.', [
+        { label: 'Go to my account', href: '/account/', primary: true },
+      ]);
+      return;
+    }
+    if (!status.account && status.partnerInvite) {
+      const who = status.partnerInvite.primaryName || 'Your spouse or partner';
+      notice(
+        `${who} has included you in their membership`,
+        'Join their household with this sign-in and you share the membership. You do not need to apply separately.',
+        [
+          {
+            label: 'Join their household',
+            primary: true,
+            onClick: async () => {
+              try {
+                await api.claimPartnerSeat();
+                location.assign('/account/?joined=1');
+              } catch (error) {
+                say('error', api.readableError(error));
+              }
+            },
+          },
+          { label: 'Not now', href: '/' },
+        ],
+      );
+      return;
+    }
+
+    const current = status.applications?.find((a) => a.year === status.year);
+    if (current && !['draft', 'withdrawn'].includes(current.status)) {
+      notice(
+        `Your ${status.year} application: ${api.STATUS_LABEL[current.status].toLowerCase()}`,
+        current.status === 'approved' ? 'You can pay your dues from your account page.' : 'Your account page shows where it stands.',
+        [{ label: 'Go to my account', href: '/account/', primary: true }],
+      );
+      return;
+    }
+
+    const wanted = new URLSearchParams(location.search).get('tier') ?? localStorage.getItem(TIER_KEY);
+    if (status.account && status.draft) {
+      fillDraft(status.draft);
+      if (!status.draft.tier) setTier(wanted);
+    } else if (status.legacyInvite) {
+      const prefill = status.legacyInvite.prefill ?? {};
+      fillDraft(prefill as Partial<api.Draft>);
+      if (!tier()) setTier(wanted);
+      const welcome = wiz.querySelector<HTMLElement>('[data-welcome]')!;
+      welcome.hidden = false;
+      welcome.textContent = `Welcome back${status.legacyInvite.name ? `, ${status.legacyInvite.name}` : ''}. We have filled in what you told us before. Please check it: as the committee approved you already, there is no second review.`;
+      if (prefill.childrenNote) {
+        const note = wiz.querySelector<HTMLElement>('[data-children-note]')!;
+        note.hidden = false;
+        note.textContent = `You told us before: “${prefill.childrenNote}”. Please enter each child below.`;
+      }
+    } else {
+      setTier(wanted);
+    }
+    loaded = true;
+    show(tier() ? 'about' : 'tier');
+  }
+
+  // ------------------------------------------------------------ sign-in
+
+  const verifySettings = () => ({ url: `${location.origin}/join/` });
+
+  async function createSignIn() {
+    if (busy || !valid('signin')) return;
+    quiet();
+    busy = true;
+    try {
+      const [{ auth }, a] = await Promise.all([import('../lib/firebase'), import('firebase/auth')]);
+      const email = (document.getElementById('email') as HTMLInputElement).value.trim();
+      const password = (document.getElementById('password') as HTMLInputElement).value;
+      const cred = await a.createUserWithEmailAndPassword(auth(), email, password);
+      await a.sendEmailVerification(cred.user, verifySettings());
+      showVerify(cred.user.email ?? '');
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      say(
+        'error',
+        code === 'auth/email-already-in-use'
+          ? 'That email already has a sign-in. Use "Sign in instead" above, then come back to this page.'
+          : code === 'auth/weak-password'
+            ? 'Please choose a password of at least 8 characters.'
+            : code === 'auth/invalid-email'
+              ? 'That email address does not look right.'
+              : 'We could not create your sign-in. Please try again.',
+      );
+    } finally {
+      busy = false;
+    }
+  }
+
+  function showVerify(email: string) {
+    wiz.querySelector<HTMLElement>('[data-signin="create"]')!.hidden = true;
+    wiz.querySelector<HTMLElement>('[data-signin="verify"]')!.hidden = false;
+    wiz.querySelector('[data-verify-email]')!.textContent = email;
+    show('signin');
+  }
+
+  async function checkVerified() {
+    if (!user) return;
+    quiet();
+    await user.reload();
+    if (!user.emailVerified) {
+      say('info', 'That email address is not verified yet. Open the link in the email we sent, then press the button again.');
+      return;
+    }
+    await user.getIdToken(true); // the token must say email_verified before the server will save anything
+    verified = true;
+    wiz.dataset.step = 'loading';
+    show('loading');
+    await load();
+  }
+
+  async function resend() {
+    if (!user) return;
+    try {
+      const { sendEmailVerification } = await import('firebase/auth');
+      await sendEmailVerification(user, verifySettings());
+      say('success', 'Sent. Please check your inbox, and your spam folder.');
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      say('error', code === 'auth/too-many-requests' ? 'Too many emails in a short time. Please wait a few minutes.' : 'We could not send it. Please try again.');
+    }
+  }
+
+  // ------------------------------------------------------------ wiring
+
+  form.addEventListener('submit', (e) => e.preventDefault());
+  wiz.querySelectorAll<HTMLElement>('[data-next]').forEach((b) => b.addEventListener('click', () => next(b.dataset.next as Step)));
+  wiz.querySelectorAll<HTMLElement>('[data-back]').forEach((b) =>
+    b.addEventListener('click', () => {
+      quiet();
+      show(before(b.dataset.back as Step));
+    }),
+  );
+  wiz.querySelector('[data-submit]')!.addEventListener('click', send);
+  wiz.querySelector('[data-create]')!.addEventListener('click', createSignIn);
+  wiz.querySelector('[data-verified]')!.addEventListener('click', checkVerified);
+  wiz.querySelector('[data-resend]')!.addEventListener('click', resend);
+  wiz.querySelector('[data-add-child]')!.addEventListener('click', () => addChild());
+  field('address.country').addEventListener('change', relabelRegion);
+
+  startAuth();
+  onAuth(async (s) => {
+    if (!s.ready) return;
+    const was = user?.uid;
+    user = s.user;
+    verified = !!s.user && s.user.emailVerified;
+    if (!s.user) {
+      loaded = false;
+      setTier(new URLSearchParams(location.search).get('tier') ?? localStorage.getItem(TIER_KEY));
+      // The server decides the year; until it is asked, mirror its default:
+      // from 1 November, applications are for the next year.
+      const now = new Date();
+      const guess = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
+      wiz.querySelectorAll('[data-year]').forEach((el) => (el.textContent = String(guess)));
+      show('tier');
+      return;
+    }
+    if (!verified) {
+      setTier(new URLSearchParams(location.search).get('tier') ?? localStorage.getItem(TIER_KEY));
+      showVerify(s.user.email ?? '');
+      return;
+    }
+    if (was !== s.user.uid || !loaded) await load();
+  });
 </script>
 
 <style>
+  .join {
+    display: grid;
+    gap: var(--s-6);
+    align-items: start;
+  }
+
+  @media (min-width: 64rem) {
+    .join {
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      gap: var(--s-7);
+    }
+  }
+
+  /* ------------------------------------------------------------ wizard */
+  .wiz__steps {
+    list-style: none;
+    margin: 0 0 var(--s-5);
+    padding: 0 0 var(--s-4);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-4);
+    border-bottom: 1px solid var(--line);
+    counter-reset: wstep;
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .wiz__steps li {
+    counter-increment: wstep;
+  }
+
+  .wiz__steps li::before {
+    content: counter(wstep) '. ';
+  }
+
+  .wiz__steps li[data-state='current'] {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .wiz__steps li[data-state='done'] {
+    color: var(--paddy, var(--text-muted));
+  }
+
+  .wiz[data-step='loading'] .wiz__steps,
+  .wiz[data-step='notice'] .wiz__steps {
+    display: none;
+  }
+
+  .wiz__nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--s-3);
+    margin-top: var(--s-6);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
+  }
+
+  .notice .wiz__nav {
+    justify-content: flex-start;
+    border-top: 0;
+    padding-top: 0;
+    margin-top: var(--s-5);
+  }
+
+  .notice h2 {
+    font-size: var(--t-xl);
+    margin-bottom: var(--s-3);
+  }
+
+  .wiz__sub {
+    font-size: var(--t-lg);
+    margin: var(--s-6) 0 var(--s-3);
+  }
+
+  .group {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .group legend {
+    float: left;
+    width: 100%;
+    padding: 0;
+    margin-bottom: var(--s-4);
+    font-family: var(--font-display);
+    font-size: var(--t-xl);
+    color: var(--text);
+  }
+
+  .group legend + * {
+    clear: both;
+  }
+
+  .group__intro {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+    margin-bottom: var(--s-4);
+    max-width: 62ch;
+  }
+
+  .legacy-note {
+    border-left: 3px solid var(--gold);
+    padding-left: var(--s-3);
+  }
+
+  .join .field :is(input, textarea, select),
+  .join :global(.kid) :is(input, select) {
+    padding: var(--s-3);
+    background: var(--cream);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    font: inherit;
+  }
+
+  .join .field :is(input, textarea, select):focus,
+  .join :global(.kid) :is(input, select):focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
+  }
+
+  /* ------------------------------------------------------------ children */
+  .kids {
+    display: grid;
+    gap: var(--s-2);
+    margin-bottom: var(--s-3);
+  }
+
+  .join :global(.kid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 9rem auto;
+    gap: var(--s-2);
+    align-items: center;
+  }
+
+  @media (max-width: 34rem) {
+    .join :global(.kid) {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  /* ------------------------------------------------------------ review */
+  .summary {
+    display: grid;
+    gap: var(--s-3) var(--s-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    padding: var(--s-4);
+    background: var(--surface-sunk);
+    border-radius: var(--radius);
+  }
+
+  .summary :global(dt) {
+    font-size: var(--t-xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .summary :global(dd) {
+    margin: 2px 0 0;
+    font-size: var(--t-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .group .choice {
+    padding: var(--s-3) var(--s-4);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+  }
+
+  .group .choice + .choice {
+    margin-top: var(--s-2);
+  }
+
+  .group .choice:has(input:checked) {
+    border-color: var(--terra);
+    background: #fdf6ef;
+  }
+
+  .choice__note {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .check {
+    display: flex;
+    gap: var(--s-3);
+    align-items: flex-start;
+    font-size: var(--t-sm);
+    margin-top: var(--s-3);
+  }
+
+  .check input {
+    margin-top: 0.25em;
+    accent-color: var(--terra);
+  }
+
+  .join__submit {
+    min-height: 3.25rem;
+    padding-inline: var(--s-6);
+    font-weight: 600;
+  }
+
+  /* ------------------------------------------------------------ tiers */
   .tierpick {
     display: grid;
     gap: var(--s-3);
@@ -414,7 +1121,6 @@ import { tiers } from '../config/membership';
     color: var(--text);
   }
 
-  /* A filled dot so the choice reads as a radio, not a button. */
   .tierpick__name::before {
     content: '';
     display: inline-block;
@@ -456,165 +1162,6 @@ import { tiers } from '../config/membership';
   .tierpick__who {
     font-size: var(--t-xs);
     color: var(--text-muted);
-  }
-
-  /* ------------------------------------------------------------ layout */
-  .join {
-    display: grid;
-    gap: var(--s-6);
-    align-items: start;
-  }
-
-  @media (min-width: 64rem) {
-    .join {
-      grid-template-columns: minmax(0, 1fr) 20rem;
-      gap: var(--s-7);
-    }
-  }
-
-  .already {
-    max-width: 60ch;
-  }
-
-  .already .status {
-    margin: 0;
-  }
-
-  /* ------------------------------------------------------------ sections */
-  #join-form {
-    counter-reset: group;
-  }
-
-  .group {
-    border: 0;
-    padding: 0;
-    margin: 0;
-    min-width: 0;
-    counter-increment: group;
-  }
-
-  .group + .group {
-    margin-top: var(--s-6);
-    padding-top: var(--s-6);
-    border-top: 1px dashed var(--line);
-  }
-
-  .group legend {
-    display: flex;
-    align-items: center;
-    gap: var(--s-3);
-    float: left;
-    width: 100%;
-    padding: 0;
-    margin-bottom: var(--s-5);
-    font-family: var(--font-display);
-    font-size: var(--t-xl);
-    color: var(--text);
-  }
-
-  .group legend + * {
-    clear: both;
-  }
-
-  /* Numbered badges, as on the Support form. */
-  .group legend::before {
-    content: counter(group);
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 50%;
-    background: var(--surface-sunk);
-    border: 1.5px solid var(--line-strong);
-    font-family: var(--font-sans);
-    font-size: var(--t-sm);
-    font-weight: 600;
-    color: var(--text-muted);
-  }
-
-  .group__intro {
-    font-size: var(--t-sm);
-    color: var(--text-muted);
-    margin-bottom: var(--s-4);
-    max-width: 58ch;
-  }
-
-  /* ------------------------------------------------------------ controls */
-  .join .field :is(input, textarea, select) {
-    padding: var(--s-3);
-    background: var(--cream);
-    border: 1.5px solid var(--line);
-    border-radius: var(--radius);
-    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
-  }
-
-  .join .field :is(input, textarea, select):hover {
-    border-color: var(--line-strong);
-  }
-
-  .join .field :is(input, textarea, select):focus {
-    outline: none;
-    background: #fff;
-    border-color: var(--focus);
-    box-shadow: 0 0 0 3px rgb(26 95 122 / 18%);
-  }
-
-  /* Directory privacy choices as tiles. */
-  .group .choice {
-    padding: var(--s-3) var(--s-4);
-    border: 1.5px solid var(--line);
-    border-radius: var(--radius);
-    background: #fff;
-    transition: border-color 0.15s, background 0.15s;
-  }
-
-  .group .choice + .choice {
-    margin-top: var(--s-2);
-  }
-
-  .group .choice:hover {
-    border-color: var(--line-strong);
-  }
-
-  .group .choice:has(input:checked) {
-    border-color: var(--terra);
-    background: #fdf6ef;
-  }
-
-  .group .choice input {
-    accent-color: var(--terra);
-  }
-
-  .choice__note {
-    font-size: var(--t-sm);
-    color: var(--text-muted);
-  }
-
-  .join__foot {
-    margin-top: var(--s-6);
-    padding-top: var(--s-5);
-    border-top: 1px solid var(--line);
-    display: grid;
-    gap: var(--s-3);
-  }
-
-  .join__submit {
-    justify-self: start;
-    min-height: 3.25rem;
-    padding-inline: var(--s-6);
-    font-weight: 600;
-  }
-
-  @media (max-width: 34rem) {
-    .join__submit {
-      justify-self: stretch;
-      justify-content: center;
-    }
-  }
-
-  .foot {
-    font-size: var(--t-sm);
   }
 
   /* ------------------------------------------------------------ rail */
@@ -672,15 +1219,6 @@ import { tiers } from '../config/membership';
     color: var(--soil);
     font-weight: 600;
     font-size: var(--t-xs);
-  }
-
-  .timeline li:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    left: calc(0.875rem - 1px);
-    top: 1.85rem;
-    bottom: 0.25rem;
-    border-left: 2px dotted var(--line-strong);
   }
 
   .timeline strong {

@@ -127,9 +127,14 @@ export async function startAuth(): Promise<void> {
 
     // Prefer the claim; fall back to the legacy list only while it still exists.
     let isAdmin = LEGACY_ADMIN_EMAILS.has((user.email ?? '').toLowerCase());
+    // A member of the rebuilt system carries the end of their paid year in the
+    // token (memberUntil, set by the membership functions). The rules check the
+    // same claim, so this only decides what the page shows.
+    let memberUntil = 0;
     try {
       const token = await user.getIdTokenResult();
       if (token.claims.admin === true) isAdmin = true;
+      if (typeof token.claims.memberUntil === 'number') memberUntil = token.claims.memberUntil;
     } catch {
       /* token unavailable — the fallback above still applies */
     }
@@ -154,7 +159,9 @@ export async function startAuth(): Promise<void> {
     const status = member?.data?.status;
     const record = member?.data ?? {};
     const gate: GateState =
-      status === 'rejected'
+      user.emailVerified && memberUntil > Date.now()
+        ? 'member'
+        : status === 'rejected'
         ? 'rejected'
         : hasMemberAccess(record)
           ? 'member'

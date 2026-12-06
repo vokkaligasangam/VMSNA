@@ -6,6 +6,7 @@
     "build": "tsc",
     "build:watch": "tsc --watch",
     "test": "npm run build && node --test test/*.test.cjs",
+    "test:emulator": "npm run build && firebase emulators:exec --only firestore,auth --project demo-vmsna \"node --test --test-concurrency=1 test/emulator/*.spec.cjs\"",
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",

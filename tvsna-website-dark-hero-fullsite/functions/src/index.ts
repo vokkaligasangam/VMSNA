@@ -25,6 +25,20 @@ export { getVerificationStatuses, diagnoseMember, requeueAdminNotification } fro
 export { createCheckoutSession, createPortalSession, createDonationSession } from "./stripe/sessions.js";
 export { stripeWebhook } from "./stripe/webhook.js";
 export { reconcileSubscriptions, grandfatherMemberships } from "./stripe/reconcile.js";
+export {
+  membershipGetStatus,
+  membershipSaveDraft,
+  membershipSubmit,
+  membershipWithdraw,
+  membershipRenew,
+  membershipClaimPartnerSeat,
+  membershipCheckout,
+  membershipListApplications,
+  membershipDecide,
+  membershipGrantComplimentary,
+  membershipImportInvites,
+  membershipSyncAccess,
+} from "./membership/api.js";
 
 // Initialize Firebase Admin
 admin.initializeApp();

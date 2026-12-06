@@ -1,0 +1,669 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS, like the other suites. */
+/*
+  The rebuilt membership system end to end, against the Firestore and Auth
+  emulators, with a fake Stripe. Drives the same compiled code the Cloud
+  Functions run (lib/membership/*), and checks results by reading the
+  database and the users' tokens back, not by trusting return values.
+
+  Run:  npm --prefix functions run test:emulator
+  (starts the emulators under the demo project, so nothing reaches the cloud)
+*/
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+
+const PROJECT = process.env.GCLOUD_PROJECT || 'demo-vmsna';
+process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
+process.env.FIREBASE_AUTH_EMULATOR_HOST ||= '127.0.0.1:9099';
+process.env.STRIPE_DUES_PRICE_FAMILY_USD = 'price_family_usd';
+process.env.STRIPE_DUES_PRICE_INDIVIDUAL_USD = 'price_individual_usd';
+process.env.STRIPE_DUES_PRICE_LIFE_USD = 'price_life_usd';
+delete process.env.STRIPE_DUES_PRICE_FAMILY_CAD;
+delete process.env.MEMBERSHIP_ROLLOVER;
+
+const admin = require('firebase-admin');
+admin.initializeApp({ projectId: PROJECT });
+const { getFirestore } = require('firebase-admin/firestore');
+const db = getFirestore(admin.app(), 'membership');
+const legacyDb = admin.firestore();
+const auth = admin.auth();
+
+const config = require('../../lib/membership/config.js');
+const reg = require('../../lib/membership/registration.js');
+const review = require('../../lib/membership/review.js');
+const pay = require('../../lib/membership/payments.js');
+const access = require('../../lib/membership/access.js');
+const { emailKey, MembershipError } = require('../../lib/membership/store.js');
+
+const NOW = new Date();
+const YEAR = config.membershipYear(NOW);
+const STAFF = { uid: 'staff-1', email: 'committee@example.org' };
+const CONSENTS = { consents: { bylaws: true, privacy: true, dues: true } };
+
+// ------------------------------------------------------------------ helpers
+
+async function clearEmulators() {
+  const fsHost = process.env.FIRESTORE_EMULATOR_HOST;
+  const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  for (const database of ['membership', '(default)']) {
+    const res = await fetch(`http://${fsHost}/emulator/v1/projects/${PROJECT}/databases/${database}/documents`, {
+      method: 'DELETE',
+    });
+    assert.ok(res.ok, `clearing ${database}: ${res.status}`);
+  }
+  const res = await fetch(`http://${authHost}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
+  assert.ok(res.ok, `clearing auth: ${res.status}`);
+}
+
+let seq = 0;
+async function person(name, { verified = true } = {}) {
+  const uid = `${name}-${++seq}`;
+  const email = `${name}.${seq}@example.com`;
+  await auth.createUser({ uid, email, emailVerified: verified });
+  return { uid, email, emailVerified: verified };
+}
+
+const ADDRESS = { line1: '1 Main St', city: 'Austin', region: 'TX', postalCode: '78701', country: 'US' };
+
+function familyDraft(partnerEmail) {
+  return {
+    tier: 'family',
+    primary: { name: 'Anu Gowda', phone: '555 0100', profession: 'Engineer' },
+    partner: { name: 'Ravi Gowda', email: partnerEmail },
+    children: [{ firstName: 'Mira', birthYear: NOW.getUTCFullYear() - 8 }],
+    address: ADDRESS,
+    chapter: 'south',
+  };
+}
+
+function individualDraft() {
+  return { tier: 'individual', primary: { name: 'Solo Member' }, address: ADDRESS, chapter: 'west' };
+}
+
+function fakeStripe({ onList, beforeCreate } = {}) {
+  let n = 0;
+  const customers = new Map();
+  const sessions = [];
+  const calls = { customerCreates: 0, expired: [] };
+  return {
+    calls,
+    sessions,
+    customers: {
+      async create(params, opts) {
+        calls.customerCreates++;
+        const id = `cus_${++n}`;
+        customers.set(id, { id, metadata: params.metadata, email: params.email });
+        assert.ok(opts?.idempotencyKey, 'customer creation carries an idempotency key');
+        return { id };
+      },
+      async retrieve(id) {
+        const c = customers.get(id);
+        if (!c) throw Object.assign(new Error('No such customer'), { code: 'resource_missing' });
+        return c;
+      },
+      _put(id, metadata) {
+        customers.set(id, { id, metadata });
+      },
+    },
+    checkout: {
+      sessions: {
+        async list(params) {
+          onList?.();
+          return { data: sessions.filter((s) => s.customer === params.customer && s.status === (params.status ?? s.status)) };
+        },
+        async expire(id) {
+          const s = sessions.find((x) => x.id === id);
+          s.status = 'expired';
+          calls.expired.push(id);
+          return s;
+        },
+        async create(params, opts) {
+          assert.ok(opts?.idempotencyKey, 'checkout creation carries an idempotency key');
+          await beforeCreate?.();
+          const id = `cs_${++n}`;
+          const s = { id, url: `https://checkout.stripe.test/${id}`, status: 'open', customer: params.customer, metadata: params.metadata, params };
+          sessions.push(s);
+          return s;
+        },
+      },
+    },
+  };
+}
+
+let evt = 0;
+function paidEvent(session, { pi = `pi_${++evt}`, amount = 7500, currency = 'usd', type = 'checkout.session.completed', status = 'paid', metadata } = {}) {
+  return {
+    id: `evt_${++evt}`,
+    type,
+    created: Math.floor(Date.now() / 1000),
+    data: {
+      object: {
+        id: session.id,
+        object: 'checkout.session',
+        mode: 'payment',
+        payment_status: status,
+        payment_intent: pi,
+        amount_total: amount,
+        currency,
+        customer: session.customer,
+        metadata: metadata ?? session.metadata,
+      },
+    },
+  };
+}
+
+function disputeEvent(pi, status, type = 'charge.dispute.closed') {
+  return {
+    id: `evt_${++evt}`,
+    type,
+    created: Math.floor(Date.now() / 1000),
+    data: { object: { id: `dp_${evt}`, object: 'dispute', payment_intent: pi, status, reason: 'fraudulent', amount: 7500 } },
+  };
+}
+
+function refundEvent(pi, { amount = 7500, refunded = amount, metadata = {} } = {}) {
+  return {
+    id: `evt_${++evt}`,
+    type: 'charge.refunded',
+    created: Math.floor(Date.now() / 1000),
+    data: { object: { id: `ch_${evt}`, object: 'charge', payment_intent: pi, amount, amount_refunded: refunded, refunded: refunded >= amount, metadata } },
+  };
+}
+
+async function claims(uid) {
+  return (await auth.getUser(uid)).customClaims ?? {};
+}
+
+async function docs(col) {
+  return (await db.collection(col).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function rejects(promise, code, pattern) {
+  await assert.rejects(promise, (e) => {
+    assert.ok(e instanceof MembershipError, `expected MembershipError, got ${e?.name}: ${e?.message}`);
+    assert.equal(e.code, code, e.message);
+    if (pattern) assert.match(e.message, pattern);
+    return true;
+  });
+}
+
+/** A family household, submitted and approved, with a checkout open. */
+async function approvedFamily(stripe) {
+  const primary = await person('anu');
+  const partner = await person('ravi');
+  const { householdId, applicationId } = await reg.saveDraft(db, primary, familyDraft(partner.email), NOW);
+  const sent = await reg.submit(db, primary, CONSENTS, NOW);
+  assert.equal(sent.status, 'submitted');
+  await review.decide(db, STAFF, { applicationId, decision: 'approve' });
+  const { sessionId } = await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  const session = stripe.sessions.find((s) => s.id === sessionId);
+  return { primary, partner, householdId, applicationId, session };
+}
+
+beforeEach(clearEmulators);
+
+// ------------------------------------------------------------------ tests
+
+test('apply, approve, pay: one membership, a member number, a receipt, and access in the token', async () => {
+  const stripe = fakeStripe();
+  const { primary, householdId, applicationId, session } = await approvedFamily(stripe);
+
+  // The checkout carries the tier and year from the approved application, not the client.
+  assert.equal(session.params.mode, 'payment');
+  assert.deepEqual(session.params.line_items, [{ price: 'price_family_usd', quantity: 1 }]);
+  assert.equal(session.metadata.system, 'membership-v2');
+  assert.equal(session.metadata.householdId, householdId);
+  assert.equal(session.metadata.year, String(YEAR));
+  assert.deepEqual(session.params.payment_intent_data.metadata, session.metadata);
+
+  // Nothing is granted before the webhook.
+  assert.equal((await claims(primary.uid)).memberUntil, undefined);
+
+  const handled = await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_family' }));
+  assert.equal(handled, true);
+
+  const m = (await db.collection('memberships').doc(`${householdId}_${YEAR}`).get()).data();
+  assert.equal(m.state, 'active');
+  assert.equal(m.paymentRef, 'pi_family');
+  assert.equal(m.validTo.toMillis(), config.validTo(YEAR).getTime());
+
+  const p = (await db.collection('payments').doc('pi_family').get()).data();
+  assert.equal(p.status, 'paid');
+  assert.equal(p.amount, 7500);
+  assert.equal(p.receiptNumber, `${YEAR}-00001`);
+
+  const h = (await db.collection('households').doc(householdId).get()).data();
+  assert.equal(h.memberNumber, 1001);
+  assert.ok((await db.collection('applications').doc(applicationId).get()).get('paidAt'));
+
+  assert.equal((await claims(primary.uid)).memberUntil, config.validTo(YEAR).getTime());
+  const account = (await db.collection('accounts').doc(primary.uid).get()).data();
+  assert.ok(account.claimsUpdatedAt, 'the client has a signal to refresh its token');
+});
+
+test('a redelivered payment event changes nothing', async () => {
+  const stripe = fakeStripe();
+  const { householdId, session } = await approvedFamily(stripe);
+  const event = paidEvent(session, { pi: 'pi_once' });
+  await pay.handleMembershipStripeEvent(db, auth, event);
+  const again = await pay.activateFromSession(db, auth, event.data.object, event.created);
+  assert.equal(again.kind, 'already');
+  assert.equal((await docs('payments')).length, 1);
+  assert.equal((await docs('memberships')).length, 1);
+  assert.equal((await db.collection('counters').doc(`receipts-${YEAR}`).get()).get('next'), 2);
+  assert.equal((await db.collection('households').doc(householdId).get()).get('memberNumber'), 1001);
+});
+
+test('a second payment for the same year is recorded as a duplicate to refund, never a second membership', async () => {
+  const stripe = fakeStripe();
+  const { householdId, session } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_first' }));
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_second' }));
+
+  const second = (await db.collection('payments').doc('pi_second').get()).data();
+  assert.equal(second.status, 'duplicate');
+  assert.equal(second.needsRefund, true);
+  const m = (await db.collection('memberships').doc(`${householdId}_${YEAR}`).get()).data();
+  assert.equal(m.paymentRef, 'pi_first');
+  const alerts = await docs('alerts');
+  assert.deepEqual(alerts.map((a) => a.kind), ['payment-duplicate']);
+
+  // Refunding the duplicate leaves the membership alone.
+  await pay.handleMembershipStripeEvent(db, auth, refundEvent('pi_second'));
+  assert.equal((await db.collection('memberships').doc(`${householdId}_${YEAR}`).get()).get('state'), 'active');
+  assert.equal((await db.collection('payments').doc('pi_second').get()).get('needsRefund'), false);
+});
+
+test('checkout is refused once paid, and an older open checkout is closed when a new one starts', async () => {
+  const stripe = fakeStripe();
+  const { primary, session } = await approvedFamily(stripe);
+  await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  assert.deepEqual(stripe.calls.expired, [session.id]);
+  assert.equal(stripe.calls.customerCreates, 1, 'one Stripe customer per household');
+
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_paid' }));
+  await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'already-exists');
+});
+
+test('checkout refusals: not approved, bad currency, no price, someone else\'s customer', async () => {
+  const stripe = fakeStripe();
+  const primary = await person('pending');
+  await reg.saveDraft(db, primary, individualDraft(), NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+  await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'failed-precondition', /committee/);
+
+  const ok = await approvedFamily(stripe);
+  await rejects(pay.createCheckout(db, stripe, ok.primary, { currency: 'eur' }, NOW), 'invalid-argument');
+  await rejects(pay.createCheckout(db, stripe, ok.primary, { currency: 'cad' }, NOW), 'failed-precondition', /currency/);
+
+  // A household whose stored customer was made for another household.
+  stripe.customers._put('cus_other', { system: 'membership-v2', householdId: 'someone-else' });
+  await db.collection('households').doc(ok.householdId).update({ stripeCustomerId: 'cus_other' });
+  await rejects(pay.createCheckout(db, stripe, ok.primary, { currency: 'usd' }, NOW), 'permission-denied');
+});
+
+test('a payment against an application that is not approved is recorded for review, with no membership', async () => {
+  const primary = await person('early');
+  const { householdId, applicationId } = await reg.saveDraft(db, primary, individualDraft(), NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+  const forged = { id: 'cs_forged', customer: null, metadata: { system: 'membership-v2', householdId, applicationId, year: String(YEAR), tier: 'individual', uid: primary.uid } };
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(forged, { pi: 'pi_early' }));
+
+  const p = (await db.collection('payments').doc('pi_early').get()).data();
+  assert.equal(p.needsReview, true);
+  assert.equal((await docs('memberships')).length, 0);
+  assert.equal((await claims(primary.uid)).memberUntil, undefined);
+  assert.deepEqual((await docs('alerts')).map((a) => a.kind), ['payment-needs-review']);
+});
+
+test('a payment whose tier differs from its application is held for review', async () => {
+  const stripe = fakeStripe();
+  const { householdId, session } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_tampered', metadata: { ...session.metadata, tier: 'life' } }));
+  assert.equal((await db.collection('payments').doc('pi_tampered').get()).get('needsReview'), true);
+  assert.equal((await db.collection('memberships').doc(`${householdId}_life`).get()).exists, false);
+});
+
+test('a bank debit grants nothing until it settles', async () => {
+  const stripe = fakeStripe();
+  const { householdId, session } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_ach', status: 'unpaid' }));
+  assert.equal((await docs('memberships')).length, 0);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_ach', type: 'checkout.session.async_payment_succeeded' }));
+  assert.equal((await db.collection('memberships').doc(`${householdId}_${YEAR}`).get()).get('state'), 'active');
+});
+
+test('the partner joins with their own sign-in and gets the household\'s access', async () => {
+  const stripe = fakeStripe();
+  const { partner, householdId, session } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_p' }));
+
+  const status = await reg.getStatus(db, partner, NOW);
+  assert.equal(status.account, null);
+  assert.equal(status.partnerInvite.householdId, householdId);
+  assert.equal(status.partnerInvite.primaryName, 'Anu Gowda');
+
+  await reg.claimPartnerSeat(db, partner);
+  await access.syncHouseholdAccess(db, auth, householdId);
+  assert.equal((await claims(partner.uid)).memberUntil, config.validTo(YEAR).getTime());
+
+  // A stranger cannot claim it, and the partner cannot edit the registration.
+  const stranger = await person('stranger');
+  await rejects(reg.claimPartnerSeat(db, stranger), 'not-found');
+  await rejects(reg.saveDraft(db, partner, familyDraft(partner.email), NOW), 'permission-denied');
+});
+
+test('a named partner is offered the household only once it is approved', async () => {
+  const primary = await person('early');
+  const partner = await person('typo');
+  const { applicationId, householdId } = await reg.saveDraft(db, primary, familyDraft(partner.email), NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+
+  // Sent but not approved: the email is only what the primary typed.
+  assert.equal((await reg.getStatus(db, partner, NOW)).partnerInvite, null);
+  await rejects(reg.claimPartnerSeat(db, partner), 'not-found');
+
+  await review.decide(db, STAFF, { applicationId, decision: 'approve' });
+  assert.equal((await reg.getStatus(db, partner, NOW)).partnerInvite.householdId, householdId);
+  await reg.claimPartnerSeat(db, partner);
+});
+
+test('someone named as a partner cannot start a second household for the same family', async () => {
+  const stripe = fakeStripe();
+  const { partner } = await approvedFamily(stripe);
+  await rejects(reg.saveDraft(db, partner, individualDraft(), NOW), 'failed-precondition', /already included you/);
+});
+
+test('a full refund of the paying payment ends access; a partial refund does not', async () => {
+  const stripe = fakeStripe();
+  const { primary, householdId, session } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_r' }));
+  assert.ok((await claims(primary.uid)).memberUntil);
+
+  await pay.handleMembershipStripeEvent(db, auth, refundEvent('pi_r', { refunded: 2500 }));
+  assert.equal((await db.collection('payments').doc('pi_r').get()).get('status'), 'partially_refunded');
+  assert.equal((await db.collection('memberships').doc(`${householdId}_${YEAR}`).get()).get('state'), 'active');
+  assert.ok((await claims(primary.uid)).memberUntil);
+
+  await pay.handleMembershipStripeEvent(db, auth, refundEvent('pi_r', { refunded: 7500 }));
+  assert.equal((await db.collection('payments').doc('pi_r').get()).get('status'), 'refunded');
+  assert.equal((await db.collection('memberships').doc(`${householdId}_${YEAR}`).get()).get('state'), 'refunded');
+  assert.equal((await claims(primary.uid)).memberUntil, undefined);
+
+  // An older refund event arriving late does not undo the newer one.
+  await pay.handleMembershipStripeEvent(db, auth, refundEvent('pi_r', { refunded: 2500 }));
+  assert.equal((await db.collection('payments').doc('pi_r').get()).get('status'), 'refunded');
+
+  // Paying again after a refund is for the committee, and the member is told so.
+  await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'failed-precondition', /returned/);
+});
+
+test('a dispute that is lost ends access; an open or won dispute changes nothing', async () => {
+  const stripe = fakeStripe();
+  const { primary, householdId, session } = await approvedFamily(stripe);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_d' }));
+  const membership = () => db.collection('memberships').doc(`${householdId}_${YEAR}`).get();
+
+  assert.equal(await pay.handleMembershipStripeEvent(db, auth, disputeEvent('pi_d', 'needs_response', 'charge.dispute.created')), true);
+  assert.equal((await membership()).get('state'), 'active');
+  assert.ok((await claims(primary.uid)).memberUntil);
+
+  await pay.handleMembershipStripeEvent(db, auth, disputeEvent('pi_d', 'won'));
+  assert.equal((await membership()).get('state'), 'active');
+
+  await pay.handleMembershipStripeEvent(db, auth, disputeEvent('pi_d', 'lost'));
+  assert.equal((await membership()).get('state'), 'dispute_lost');
+  assert.equal((await claims(primary.uid)).memberUntil, undefined);
+  assert.deepEqual(
+    (await docs('alerts')).map((a) => a.kind).sort(),
+    ['payment-dispute-lost', 'payment-disputed', 'payment-disputed'],
+  );
+  await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'failed-precondition', /returned/);
+
+  // A dispute on a payment this system never saw goes to the legacy handlers.
+  assert.equal(await pay.handleMembershipStripeEvent(db, auth, disputeEvent('pi_other', 'lost')), false);
+});
+
+test('two checkouts started at once leave one open session, never two', async () => {
+  // Hold every session creation until two calls have both looked for open
+  // sessions (the race), or four seconds pass (only one got that far).
+  let lists = 0;
+  let bothLooked;
+  const race = new Promise((resolve) => (bothLooked = resolve));
+  const stripe = fakeStripe({
+    onList: () => {
+      if (++lists === 2) bothLooked();
+    },
+    beforeCreate: () => Promise.race([race, new Promise((resolve) => setTimeout(resolve, 4000))]),
+  });
+  const primary = await person('double');
+  const { applicationId } = await reg.saveDraft(db, primary, individualDraft(), NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+  await review.decide(db, STAFF, { applicationId, decision: 'approve' });
+
+  const results = await Promise.allSettled([
+    pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW),
+    pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW),
+  ]);
+  const refused = results.filter((r) => r.status === 'rejected');
+  for (const r of refused) {
+    assert.ok(r.reason instanceof MembershipError && r.reason.code === 'aborted', String(r.reason));
+  }
+  assert.ok(results.some((r) => r.status === 'fulfilled'));
+  assert.equal(stripe.sessions.filter((s) => s.status === 'open').length, 1);
+
+  // The hold is let go once the session exists, so a later click works.
+  const app = (await db.collection('applications').doc(applicationId).get()).data();
+  assert.equal(app.checkoutLockId, undefined);
+  await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  assert.equal(stripe.sessions.filter((s) => s.status === 'open').length, 1);
+});
+
+test('a refund that arrives before its payment is retried, not dropped', async () => {
+  await assert.rejects(
+    pay.handleMembershipStripeEvent(db, auth, refundEvent('pi_unknown', { metadata: { system: 'membership-v2' } })),
+    /retry/,
+  );
+});
+
+test('events that belong to the old system are passed on untouched', async () => {
+  const legacy = { id: 'cs_legacy', customer: 'cus_legacy', metadata: { uid: 'u1', tier: 'life' } };
+  assert.equal(await pay.handleMembershipStripeEvent(db, auth, paidEvent(legacy, { pi: 'pi_legacy' })), false);
+  assert.equal(await pay.handleMembershipStripeEvent(db, auth, refundEvent('pi_legacy')), false);
+  const donation = { id: 'cs_gift', customer: null, metadata: { kind: 'donation' } };
+  assert.equal(await pay.handleMembershipStripeEvent(db, auth, paidEvent(donation)), false);
+  assert.equal(await pay.handleMembershipStripeEvent(db, auth, { id: 'evt_x', type: 'invoice.paid', created: 1, data: { object: {} } }), false);
+  assert.equal((await docs('payments')).length, 0);
+});
+
+test('drafts: saved page by page, locked once sent, reopened by withdrawing', async () => {
+  const primary = await person('drafty');
+  const first = await reg.saveDraft(db, primary, { tier: 'individual', primary: { name: 'Drafty' } }, NOW);
+  const again = await reg.saveDraft(db, primary, individualDraft(), NOW);
+  assert.equal(again.householdId, first.householdId, 'a second save does not make a second household');
+  assert.equal((await docs('households')).length, 1);
+
+  await rejects(reg.submit(db, primary, { consents: { bylaws: true } }, NOW), 'invalid-argument');
+  await reg.submit(db, primary, CONSENTS, NOW);
+  await rejects(reg.saveDraft(db, primary, individualDraft(), NOW), 'failed-precondition', /already been sent/);
+  await reg.withdraw(db, primary, NOW);
+  await reg.saveDraft(db, primary, individualDraft(), NOW);
+  const app = (await db.collection('applications').doc(first.applicationId).get()).data();
+  assert.equal(app.status, 'draft');
+
+  const unverified = await person('unverified', { verified: false });
+  await rejects(reg.saveDraft(db, unverified, individualDraft(), NOW), 'failed-precondition', /verify/);
+});
+
+test('children rows: fewer children on a later save removes the extra records', async () => {
+  const primary = await person('kids');
+  const d = familyDraft('');
+  d.partner = null;
+  d.children = [
+    { firstName: 'A', birthYear: NOW.getUTCFullYear() - 3 },
+    { firstName: 'B', birthYear: NOW.getUTCFullYear() - 5 },
+  ];
+  const { householdId } = await reg.saveDraft(db, primary, d, NOW);
+  d.children = [d.children[1]];
+  await reg.saveDraft(db, primary, d, NOW);
+  const people = (await db.collection('households').doc(householdId).collection('people').get()).docs.map((x) => x.id).sort();
+  assert.deepEqual(people, ['child-1', 'primary']);
+});
+
+test('the committee can reject with a private reason, and cannot decide twice', async () => {
+  const primary = await person('declined');
+  const { applicationId } = await reg.saveDraft(db, primary, individualDraft(), NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+  await rejects(review.decide(db, STAFF, { applicationId, decision: 'reject' }), 'invalid-argument');
+  await review.decide(db, STAFF, { applicationId, decision: 'reject', reason: 'Not eligible under §6.1' });
+  await rejects(review.decide(db, STAFF, { applicationId, decision: 'approve' }), 'failed-precondition');
+
+  const status = await reg.getStatus(db, primary, NOW);
+  assert.equal(status.applications[0].status, 'rejected');
+  assert.equal(status.applications[0].reason, null, 'a reason not chosen to be shared stays with the committee');
+  const audit = await docs('adminAudit');
+  assert.deepEqual(audit.map((a) => [a.action, a.by]), [['application.rejected', STAFF.email]]);
+});
+
+test('legacy members: invited from the old database, approved without a second review', async () => {
+  const legacyMember = await person('legacy');
+  await legacyDb.collection('membershipApplications').doc('old-1').set({
+    status: 'approved',
+    email: legacyMember.email.toUpperCase(),
+    name: 'Legacy Member',
+    tier: 'individual',
+    street: '9 Old Rd',
+    city: 'Dallas',
+    state: 'TX',
+    zip: '75001',
+    country: 'US',
+    childrenDetails: 'two kids',
+    privacyLevel: 'limited',
+  });
+  await legacyDb.collection('membershipApplications').doc('old-2').set({ status: 'pending', email: 'nope@example.com' });
+
+  const dry = await review.importInvites(db, legacyDb, STAFF, { dryRun: true });
+  assert.equal(dry.created, 1);
+  assert.equal((await docs('invites')).length, 0, 'a dry run writes nothing');
+  await review.importInvites(db, legacyDb, STAFF, { dryRun: false });
+  const invite = (await db.collection('invites').doc(emailKey(legacyMember.email)).get()).data();
+  assert.equal(invite.prefill.address.line1, '9 Old Rd');
+  assert.equal(invite.prefill.directoryVisibility, 'limited');
+
+  const status = await reg.getStatus(db, legacyMember, NOW);
+  assert.equal(status.legacyInvite.name, 'Legacy Member');
+
+  await reg.saveDraft(db, legacyMember, individualDraft(), NOW);
+  const sent = await reg.submit(db, legacyMember, CONSENTS, NOW);
+  assert.deepEqual([sent.status, sent.autoApproved], ['approved', 'legacy-member']);
+  assert.ok((await db.collection('invites').doc(emailKey(legacyMember.email)).get()).get('usedAt'));
+
+  // Importing again leaves a used invite alone.
+  const rerun = await review.importInvites(db, legacyDb, STAFF, { dryRun: false });
+  assert.equal(rerun.alreadyUsed, 1);
+  assert.ok((await db.collection('invites').doc(emailKey(legacyMember.email)).get()).get('usedAt'));
+});
+
+test('renewal: last year\'s member is approved at once; a lapsed one applies again', async () => {
+  const stripe = fakeStripe();
+  const member = await person('renewer');
+  const { householdId } = await reg.saveDraft(db, member, individualDraft(), NOW);
+  await review.grantComplimentary(db, STAFF, { householdId, tier: 'individual', year: YEAR - 1, reason: 'Founding member' }, NOW);
+
+  // The same three statements as a new application, and the same type only.
+  await rejects(reg.renew(db, member, {}, NOW), 'invalid-argument');
+  await rejects(reg.renew(db, member, { ...CONSENTS, tier: 'life' }, NOW), 'failed-precondition', /registration form/);
+  const renewed = await reg.renew(db, member, CONSENTS, NOW);
+  assert.equal(renewed.tier, 'individual');
+  const app = (await db.collection('applications').doc(renewed.applicationId).get()).data();
+  assert.equal(app.status, 'approved');
+  assert.deepEqual([app.consents.bylaws, app.consents.privacy, app.consents.dues], [true, true, true]);
+  assert.equal(app.consents.version, reg.CONSENT_VERSION);
+  await pay.createCheckout(db, stripe, member, { currency: 'usd' }, NOW);
+
+  const lapsed = await person('lapsed');
+  await reg.saveDraft(db, lapsed, individualDraft(), NOW);
+  await rejects(reg.renew(db, lapsed, CONSENTS, NOW), 'failed-precondition', /new application/);
+});
+
+test('a different membership type goes to the committee, even for a renewal or a legacy invite', async () => {
+  // Last year Individual; this year asks for Family through the form.
+  const member = await person('upgrader');
+  const { householdId } = await reg.saveDraft(db, member, individualDraft(), NOW);
+  await review.grantComplimentary(db, STAFF, { householdId, tier: 'individual', year: YEAR - 1, reason: 'Founding member' }, NOW);
+  const partner = await person('newpartner');
+  await reg.saveDraft(db, member, familyDraft(partner.email), NOW);
+  const sent = await reg.submit(db, member, CONSENTS, NOW);
+  assert.deepEqual([sent.status, sent.autoApproved], ['submitted', null]);
+
+  // A legacy Individual member who now asks for Life.
+  const legacyMember = await person('legacylife');
+  await legacyDb.collection('membershipApplications').doc('old-life').set({
+    status: 'approved', email: legacyMember.email, name: 'Legacy Life', tier: 'individual',
+  });
+  await review.importInvites(db, legacyDb, STAFF, { dryRun: false });
+  await reg.saveDraft(db, legacyMember, { ...individualDraft(), tier: 'life' }, NOW);
+  const legacySent = await reg.submit(db, legacyMember, CONSENTS, NOW);
+  assert.deepEqual([legacySent.status, legacySent.autoApproved], ['submitted', null]);
+  assert.equal((await db.collection('invites').doc(emailKey(legacyMember.email)).get()).get('usedAt'), undefined, 'the invite is not spent');
+});
+
+test('an approval left unpaid when the year rolls over carries forward, once', async () => {
+  const stripe = fakeStripe();
+  const primary = await person('late');
+  const before = new Date(Date.UTC(YEAR - 1, 5, 1)); // June of the previous membership year
+  const { applicationId } = await reg.saveDraft(db, primary, individualDraft(), before);
+  await reg.submit(db, primary, CONSENTS, before);
+  await review.decide(db, STAFF, { applicationId, decision: 'approve' });
+
+  const { sessionId } = await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  const session = stripe.sessions.find((s) => s.id === sessionId);
+  assert.equal(session.metadata.year, String(YEAR));
+  assert.equal((await db.collection('applications').doc(applicationId).get()).get('status'), 'carried_forward');
+  const carried = (await db.collection('applications').doc(session.metadata.applicationId).get()).data();
+  assert.equal(carried.status, 'approved');
+  assert.equal(carried.carriedFrom, applicationId);
+});
+
+test('complimentary memberships open access and are audited', async () => {
+  const member = await person('honorary');
+  const { householdId } = await reg.saveDraft(db, member, individualDraft(), NOW);
+  await review.grantComplimentary(db, STAFF, { householdId, tier: 'individual', reason: 'Honorary' }, NOW);
+  await access.syncHouseholdAccess(db, auth, householdId);
+  assert.equal((await claims(member.uid)).memberUntil, config.validTo(YEAR).getTime());
+  await rejects(review.grantComplimentary(db, STAFF, { householdId, tier: 'individual', reason: 'Again' }, NOW), 'already-exists');
+  assert.deepEqual((await docs('adminAudit')).map((a) => a.action), ['membership.complimentary']);
+});
+
+test('the access claim merges with role claims instead of replacing them', async () => {
+  const adminUser = await person('admin');
+  await auth.setCustomUserClaims(adminUser.uid, { admin: true, superAdmin: false });
+  await access.setMemberClaim(db, auth, adminUser.uid, 1_900_000_000_000);
+  assert.deepEqual(await claims(adminUser.uid), { admin: true, superAdmin: false, memberUntil: 1_900_000_000_000 });
+  await access.setMemberClaim(db, auth, adminUser.uid, null);
+  assert.deepEqual(await claims(adminUser.uid), { admin: true, superAdmin: false });
+
+  // And the role sync keeps memberUntil.
+  const { syncRoleClaims } = require('../../lib/roles.js');
+  await auth.setCustomUserClaims(adminUser.uid, { memberUntil: 1_900_000_000_000 });
+  await syncRoleClaims.run({ params: { uid: adminUser.uid }, data: { after: { data: () => ({ admin: true }) } } });
+  assert.deepEqual(await claims(adminUser.uid), { memberUntil: 1_900_000_000_000, admin: true, superAdmin: false });
+  await syncRoleClaims.run({ params: { uid: adminUser.uid }, data: { after: { data: () => undefined } } });
+  assert.deepEqual(await claims(adminUser.uid), { memberUntil: 1_900_000_000_000 });
+});
+
+test('a life membership cannot be bought twice, and nothing renews it', async () => {
+  const stripe = fakeStripe();
+  const primary = await person('lifer');
+  const { applicationId, householdId } = await reg.saveDraft(db, primary, { ...individualDraft(), tier: 'life' }, NOW);
+  await reg.submit(db, primary, CONSENTS, NOW);
+  await review.decide(db, STAFF, { applicationId, decision: 'approve' });
+  const { sessionId } = await pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW);
+  const session = stripe.sessions.find((s) => s.id === sessionId);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(session, { pi: 'pi_life', amount: 100000 }));
+
+  const life = (await db.collection('memberships').doc(`${householdId}_life`).get()).data();
+  assert.equal(life.validTo.toMillis(), config.LIFE_VALID_TO.getTime());
+  assert.equal((await claims(primary.uid)).memberUntil, config.LIFE_VALID_TO.getTime());
+  await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'already-exists');
+  await rejects(reg.renew(db, primary, CONSENTS, NOW), 'failed-precondition', /Life/);
+});
