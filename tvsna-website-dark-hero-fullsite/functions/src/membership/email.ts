@@ -16,8 +16,9 @@
  * Messages are built when they are sent, from the records as they are then,
  * and only from what the database holds: nothing here comes from a client.
  *
- * Built so far: T3 approved, T5 receipt, T6 welcome. Still parked in
- * store.ts: T2 application received, T4 not approved, C1 committee notice.
+ * The catalogue: T2 application received, T3 approved, T4 not approved,
+ * T5 receipt, T6 welcome, and C1 new application, which goes to the
+ * committee inbox rather than to a member.
  */
 import * as logger from "firebase-functions/logger";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -29,7 +30,7 @@ type Tx = FirebaseFirestore.Transaction;
 
 export const OUTBOX = "emailOutbox";
 
-export type Template = "T3" | "T5" | "T6";
+export type Template = "T2" | "T3" | "T4" | "T5" | "T6" | "C1";
 
 export interface OutboxRequest {
   template: Template;
@@ -39,14 +40,25 @@ export interface OutboxRequest {
   membershipId?: string;
   /** Who paid, for a receipt. */
   uid?: string;
+  /**
+   * Which sending of the application this is (1, 2, ...). An application
+   * withdrawn and sent again keeps its ID, so T2 and C1 need this to be
+   * unique to the sending.
+   */
+  submission?: number;
 }
 
 export type SendFn = (message: { to: string; subject: string; html: string; replyTo?: string }) => Promise<boolean>;
 
 function outboxId(r: OutboxRequest): string {
   switch (r.template) {
+    case "T2":
+    case "C1":
+      return `${r.template}_${r.applicationId}_${r.submission}`;
     case "T3":
       return `T3_${r.applicationId}`;
+    case "T4":
+      return `T4_${r.applicationId}`;
     case "T5":
       return `T5_${r.paymentId}`;
     case "T6":
@@ -251,8 +263,114 @@ async function welcome(db: Db, r: FirebaseFirestore.DocumentData): Promise<Compo
   };
 }
 
+async function application(db: Db, applicationId: unknown, status: string) {
+  const app = await db.collection("applications").doc(String(applicationId)).get();
+  const tier = app.get("tier");
+  const year = Number(app.get("year"));
+  if (!app.exists || !isTier(tier) || !Number.isInteger(year)) throw new Unsendable(`Application ${applicationId} is not a complete application`);
+  // Checked when sending: an application withdrawn or decided in the seconds
+  // after it was sent no longer needs its "received" email.
+  if (app.get("status") !== status) throw new Unsendable(`Application ${applicationId} is ${app.get("status")}, not ${status}`);
+  return { app, tier, year };
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+async function received(db: Db, r: FirebaseFirestore.DocumentData): Promise<Composed> {
+  const [{ app, tier, year }, h] = await Promise.all([application(db, r.applicationId, "submitted"), household(db, r.householdId)]);
+  if (!h.primaryEmail) throw new Unsendable(`Household ${r.householdId} has no email address`);
+  const sentAt = dateOf(app.get("submittedAt"));
+  return {
+    to: h.primaryEmail,
+    subject: "We have your VMSNA membership application",
+    html: layout(
+      "We have your application",
+      paragraph(h.greeting) +
+        paragraph(
+          `Thank you for applying for ${escapeHtml(membershipLabel(tier, year))}. The membership committee reviews ` +
+            "every application, and we will email you at this address when yours has been decided.",
+        ) +
+        detailTable([
+          ["Membership", membershipLabel(tier, year)],
+          ["Sent", sentAt ? formatDate(sentAt) : ""],
+        ]) +
+        paragraph("There is nothing to pay yet. If your application is approved, we will email you how to pay your dues.") +
+        paragraph("You can see where your application stands, or withdraw it, on your account page."),
+      { href: `${siteOrigin()}/account/`, label: "View your application" },
+    ),
+  };
+}
+
+async function notApproved(db: Db, r: FirebaseFirestore.DocumentData): Promise<Composed> {
+  const [{ app, tier, year }, h] = await Promise.all([application(db, r.applicationId, "rejected"), household(db, r.householdId)]);
+  if (!h.primaryEmail) throw new Unsendable(`Household ${r.householdId} has no email address`);
+  // The reason reaches the applicant only if the committee chose to share it.
+  const reason = app.get("shareReason") === true ? text(app.get("reason")) : "";
+  const note = reason
+    ? paragraph("The committee’s note:") +
+      `<blockquote style="margin:0 0 14px;padding:8px 14px;border-left:3px solid #d8c9b8;color:#3d3024;font-size:15px;line-height:1.55">${escapeHtml(reason).replace(/\r?\n/g, "<br>")}</blockquote>`
+    : "";
+  return {
+    to: h.primaryEmail,
+    subject: "Your VMSNA membership application",
+    html: layout(
+      "About your application",
+      paragraph(h.greeting) +
+        paragraph(
+          `Thank you for applying for ${escapeHtml(membershipLabel(tier, year))}. The membership committee has ` +
+            "reviewed your application and is not able to approve it.",
+        ) +
+        note +
+        paragraph("If you have a question about this, reply to this email and the committee will get back to you."),
+    ),
+  };
+}
+
+/** C1: to the committee inbox, with enough to recognise the applicant. */
+async function committeeNotice(db: Db, r: FirebaseFirestore.DocumentData): Promise<Composed> {
+  const [{ app, tier, year }, h] = await Promise.all([application(db, r.applicationId, "submitted"), household(db, r.householdId)]);
+  const snapshot = (app.get("snapshot") ?? {}) as Record<string, unknown>;
+  const primary = (snapshot.primary ?? {}) as Record<string, unknown>;
+  const partner = (snapshot.partner ?? null) as Record<string, unknown> | null;
+  const address = (snapshot.address ?? {}) as Record<string, unknown>;
+  const children = Array.isArray(snapshot.children) ? snapshot.children.length : 0;
+  const name = text(primary.name).replace(/\s+/g, " ") || h.name || "An applicant";
+
+  const rows: [string, unknown][] = [
+    ["Name", name],
+    ["Email", text(primary.email) || h.primaryEmail || ""],
+    ["Phone", text(primary.phone)],
+    ["Location", [address.city, address.region, address.country].map(text).filter(Boolean).join(", ")],
+    ["Profession", text(primary.profession)],
+    ["Membership", membershipLabel(tier, year)],
+  ];
+  if (partner && text(partner.name)) rows.push(["Spouse or partner", text(partner.name)]);
+  if (children) rows.push(["Children", String(children)]);
+  if (Number(r.submission) > 1) rows.push(["Note", `Withdrawn and sent again (sending ${Number(r.submission)})`]);
+
+  return {
+    to: ADMIN_INBOX,
+    subject: `New membership application: ${name}`,
+    html: layout(
+      "New membership application",
+      paragraph("A membership application is waiting for the committee’s decision.") +
+        detailTable(rows) +
+        paragraph("The applicant has been told it was received. Nothing is due from them until it is approved."),
+      { href: `${siteOrigin()}/admin/applications/`, label: "Review applications" },
+    ),
+  };
+}
+
 export async function composeEmail(db: Db, request: FirebaseFirestore.DocumentData): Promise<Composed> {
   switch (request.template as Template) {
+    case "T2":
+      return received(db, request);
+    case "T4":
+      return notApproved(db, request);
+    case "C1":
+      return committeeNotice(db, request);
     case "T3":
       return approved(db, request);
     case "T5":

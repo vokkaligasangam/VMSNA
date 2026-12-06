@@ -19,7 +19,12 @@ export const MEMBERSHIP_DB = "membership";
 /** Stamped on every Stripe object this system creates, so the shared webhook can route it. */
 export const SYSTEM_TAG = "membership-v2";
 
-export type Tier = "student" | "individual" | "family" | "life";
+/**
+ * Two memberships (committee decision, 6 Dec 2026):
+ *   annual: $25 a year, for a single adult, a student or a family household.
+ *   life:   $250 once, for a couple, never expires.
+ */
+export type Tier = "annual" | "life";
 export type Currency = "usd" | "cad";
 
 export interface TierRule {
@@ -33,9 +38,7 @@ export interface TierRule {
 }
 
 export const TIERS: Record<Tier, TierRule> = {
-  student: { label: "Student", adults: 1, children: false, lifetime: false },
-  individual: { label: "Individual", adults: 1, children: false, lifetime: false },
-  family: { label: "Family", adults: 2, children: true, lifetime: false },
+  annual: { label: "Annual", adults: 2, children: true, lifetime: false },
   life: { label: "Life", adults: 2, children: true, lifetime: true },
 };
 
@@ -165,7 +168,7 @@ export function memberUntil(memberships: MembershipLike[], now: Date): number | 
  * cannot pick up each other's prices. The client sends only a currency; the
  * tier comes from the approved application.
  *
- *   STRIPE_DUES_PRICE_FAMILY_USD=price_...
+ *   STRIPE_DUES_PRICE_ANNUAL_USD=price_...
  */
 export function duesPriceId(tier: Tier, currency: Currency): string | undefined {
   return process.env[`STRIPE_DUES_PRICE_${tier.toUpperCase()}_${currency.toUpperCase()}`] || undefined;
@@ -175,8 +178,8 @@ export function duesPriceId(tier: Tier, currency: Currency): string | undefined 
  * What each tier's dues cost, in the currency's smallest unit. This is the
  * check on the price IDs above: checkout refuses a configured price whose
  * amount differs, and the webhook holds for review a payment of any other
- * amount. Without it, a Life price ID set to the Student price would sell
- * Life membership for $20.
+ * amount. Without it, a Life price ID set to the Annual price would sell
+ * Life membership for $25.
  *
  * Must match the join page (web/src/config/membership.ts; a test compares
  * them) and the Stripe prices. A currency left out here cannot be paid in,
@@ -184,10 +187,8 @@ export function duesPriceId(tier: Tier, currency: Currency): string | undefined 
  * its amounts.
  */
 export const DUES_MINOR_UNITS: Record<Tier, Partial<Record<Currency, number>>> = {
-  student: { usd: 2_000 },
-  individual: { usd: 4_000 },
-  family: { usd: 7_500 },
-  life: { usd: 100_000 },
+  annual: { usd: 2_500 },
+  life: { usd: 25_000 },
 };
 
 export function duesAmount(tier: Tier, currency: Currency): number | undefined {

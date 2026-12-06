@@ -50,7 +50,7 @@ test('a yearly membership is valid through 31 December, Pacific time', () => {
 });
 
 test('one membership ID per household and year, one for life', () => {
-  assert.equal(config.membershipId('h1', 'family', 2027), 'h1_2027');
+  assert.equal(config.membershipId('h1', 'annual', 2027), 'h1_2027');
   assert.equal(config.membershipId('h1', 'life', 2027), 'h1_life');
   assert.equal(config.applicationId('h1', 2027), 'h1_2027');
 });
@@ -77,13 +77,13 @@ test('memberUntil is the latest end of an active or complimentary membership', (
 });
 
 test('dues prices are the one-time STRIPE_DUES_PRICE_* settings, never the legacy recurring ones', () => {
-  process.env.STRIPE_PRICE_FAMILY_USD = 'price_recurring';
-  delete process.env.STRIPE_DUES_PRICE_FAMILY_USD;
-  assert.equal(config.duesPriceId('family', 'usd'), undefined);
-  process.env.STRIPE_DUES_PRICE_FAMILY_USD = 'price_once';
-  assert.equal(config.duesPriceId('family', 'usd'), 'price_once');
-  delete process.env.STRIPE_PRICE_FAMILY_USD;
-  delete process.env.STRIPE_DUES_PRICE_FAMILY_USD;
+  process.env.STRIPE_PRICE_ANNUAL_USD = 'price_recurring';
+  delete process.env.STRIPE_DUES_PRICE_ANNUAL_USD;
+  assert.equal(config.duesPriceId('annual', 'usd'), undefined);
+  process.env.STRIPE_DUES_PRICE_ANNUAL_USD = 'price_once';
+  assert.equal(config.duesPriceId('annual', 'usd'), 'price_once');
+  delete process.env.STRIPE_PRICE_ANNUAL_USD;
+  delete process.env.STRIPE_DUES_PRICE_ANNUAL_USD;
 });
 
 test('the dues the server charges match the prices on the join page', () => {
@@ -94,13 +94,13 @@ test('the dues the server charges match the prices on the join page', () => {
   for (const m of page.matchAll(/id: '(\w+)',\s*name: '[^']*',\s*price: (\d+),/g)) shown[m[1]] = Number(m[2]) * 100;
   assert.deepEqual(Object.keys(shown).sort(), Object.keys(config.TIERS).sort(), 'every tier is on the page');
   for (const tier of Object.keys(config.TIERS)) assert.equal(config.duesAmount(tier, 'usd'), shown[tier], tier);
-  assert.equal(config.duesAmount('family', 'cad'), undefined, 'no CAD dues until the committee sets them');
+  assert.equal(config.duesAmount('annual', 'cad'), undefined, 'no CAD dues until the committee sets them');
 });
 
 test('normalizeDraft trims, drops unknown fields, and ignores a primary email from the form', () => {
   const d = normalizeDraft(
     {
-      tier: 'family',
+      tier: 'annual',
       primary: { name: '  Anu   Gowda ', email: 'someone-else@example.com', phone: '555\u0000 0100' },
       partner: { name: 'Ravi', email: 'RAVI@Example.com' },
       children: [{ firstName: 'Mira', birthYear: '2018' }, { firstName: '', birthYear: '' }],
@@ -148,7 +148,7 @@ test('normalizeDraft refuses malformed input with the field named', () => {
 test('missingForSubmit lists what stops a submission, in words the applicant can act on', () => {
   const complete = normalizeDraft(
     {
-      tier: 'individual',
+      tier: 'annual',
       primary: { name: 'Anu' },
       address: { line1: '1 Main St', city: 'Austin', region: 'TX', postalCode: '78701', country: 'US' },
     },
@@ -159,12 +159,14 @@ test('missingForSubmit lists what stops a submission, in words the applicant can
   const empty = normalizeDraft({}, NOW);
   assert.ok(missingForSubmit(empty, 'anu@example.com').length >= 7);
 
-  const withPartner = { ...complete, partner: { ...complete.primary, name: 'Ravi', email: 'ravi@example.com' } };
-  assert.match(missingForSubmit(withPartner, 'anu@example.com').join(' '), /covers one adult/);
+  // Annual covers a single adult, a student or a family: a partner and children are both allowed.
+  const household = {
+    ...complete,
+    partner: { ...complete.primary, name: 'Ravi', email: 'ravi@example.com' },
+    children: [{ firstName: 'Mira', birthYear: 2018 }],
+  };
+  assert.deepEqual(missingForSubmit(household, 'anu@example.com'), []);
 
-  const withChild = { ...complete, children: [{ firstName: 'Mira', birthYear: 2018 }] };
-  assert.match(missingForSubmit(withChild, 'anu@example.com').join(' '), /does not include children/);
-
-  const family = { ...complete, tier: 'family', partner: { ...complete.primary, name: 'Ravi', email: 'ANU@example.com' } };
+  const family = { ...complete, tier: 'annual', partner: { ...complete.primary, name: 'Ravi', email: 'ANU@example.com' } };
   assert.match(missingForSubmit(family, 'anu@example.com').join(' '), /own email address/);
 });

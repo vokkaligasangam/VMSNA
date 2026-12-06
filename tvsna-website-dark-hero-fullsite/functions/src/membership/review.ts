@@ -9,7 +9,7 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { LIFE_VALID_TO, TIERS, isTier, membershipId, membershipYear, validTo, ACCESS_STATES, type Tier } from "./config.js";
 import { reserveMemberNumber } from "./numbers.js";
-import { MembershipError, emailKey, logActivity, parkedEmail, type Staff } from "./store.js";
+import { MembershipError, emailKey, logActivity, type Staff } from "./store.js";
 import { queueEmail } from "./email.js";
 
 type Db = FirebaseFirestore.Firestore;
@@ -83,7 +83,7 @@ export async function decide(
   }
   const status = decision === "approve" ? "approved" : "rejected";
 
-  const result = await db.runTransaction(async (tx) => {
+  await db.runTransaction(async (tx) => {
     const ref = db.collection("applications").doc(appId);
     const app = await tx.get(ref);
     if (!app.exists) throw new MembershipError("not-found", "That application does not exist.");
@@ -118,15 +118,9 @@ export async function decide(
       actor: staff.uid,
       data: { year: app.get("year"), tier: app.get("tier") },
     });
-    if (status === "approved") {
-      queueEmail(db, tx, { template: "T3", householdId: String(app.get("householdId")), applicationId: appId });
-    }
-    return { householdId: String(app.get("householdId")) };
+    queueEmail(db, tx, { template: status === "approved" ? "T3" : "T4", householdId: String(app.get("householdId")), applicationId: appId });
   });
 
-  if (status === "rejected") {
-    parkedEmail("T4 not approved", { householdId: result.householdId, applicationId: appId });
-  }
   return { applicationId: appId, status };
 }
 

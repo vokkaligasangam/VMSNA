@@ -15,7 +15,7 @@ async function call<T>(name: string, payload: unknown = {}): Promise<T> {
   return result.data as T;
 }
 
-export type TierId = 'student' | 'individual' | 'family' | 'life';
+export type TierId = 'annual' | 'life';
 export type AppStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'withdrawn' | 'carried_forward';
 
 export interface Person {

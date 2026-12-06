@@ -59,7 +59,7 @@ const faqs = [
   },
   {
     q: 'How is payment handled?',
-    a: 'By Stripe. Card details never touch vmsna.org. We accept US and Canadian cards. Members paying from India should choose Life membership, because recurring card mandates from India are unreliable.',
+    a: 'By Stripe. Card details never touch vmsna.org. We accept US and Canadian cards.',
   },
   {
     q: 'Can I cancel? Are dues refundable?',
@@ -78,7 +78,7 @@ const faqs = [
 
 <BaseLayout
   title="Membership"
-  description="Compare VMSNA memberships — Student, Individual, Family and Life — and apply online. Nothing is charged until the committee approves your application."
+  description="Compare VMSNA memberships — Annual and Life — and apply online. Nothing is charged until the committee approves your application."
 >
   <!-- ======================================================== hero -->
   <section class="hero on-dark">
@@ -91,7 +91,7 @@ const faqs = [
         useful.
       </p>
       <ul class="hero__facts" aria-label="At a glance">
-        <li><strong>From $20</strong> a year</li>
+        <li><strong>$25</strong> a year, or <strong>$250</strong> for life</li>
         <li><strong>Free</strong> to apply</li>
         <li><strong>Pay only</strong> once approved</li>
       </ul>
@@ -136,16 +136,14 @@ const faqs = [
       <div class="plans__head">
         <div>
           <p class="kicker">Choose a membership</p>
-          <h2 id="plans-h">One community, four ways to join</h2>
+          <h2 id="plans-h">One community, two ways to join</h2>
         </div>
 
         <div class="chooser" data-chooser>
           <p class="chooser__q" id="chooser-q">Help me choose — who is joining?</p>
           <div class="chooser__opts" role="group" aria-labelledby="chooser-q">
-            <button type="button" data-pick="student" aria-pressed="false">A student</button>
-            <button type="button" data-pick="individual" aria-pressed="false">Just me</button>
-            <button type="button" data-pick="family" aria-pressed="false">My household</button>
-            <button type="button" data-pick="life" aria-pressed="false">Paying from India</button>
+            <button type="button" data-pick="annual" aria-pressed="false">Me, a student or my family</button>
+            <button type="button" data-pick="life" aria-pressed="false">The two of us, for life</button>
           </div>
           <p class="chooser__a" data-chooser-answer aria-live="polite"></p>
         </div>
@@ -343,10 +341,8 @@ const faqs = [
 
 <script>
   const ANSWERS: Record<string, string> = {
-    student: 'Student membership — full membership at a student rate, for full-time students aged 18 or older.',
-    individual: 'Individual membership covers one adult.',
-    family: 'Family membership covers spouses or partners and their children in the same household — one membership for everyone.',
-    life: 'Life membership is a single payment, and the only option that can be paid from India.',
+    annual: 'Annual membership is $25 a year, whether you are a single adult, a student or a whole family household.',
+    life: 'Life membership is a single $250 payment that covers a couple for life.',
   };
 
   const chooser = document.querySelector<HTMLElement>('[data-chooser]');

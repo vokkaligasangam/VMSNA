@@ -196,10 +196,10 @@ export function missingForSubmit(draft: Draft, primaryEmail: string): string[] {
   if (draft.tier) {
     const rule = TIERS[draft.tier];
     if (draft.partner && rule.adults < 2) {
-      missing.push(`${rule.label} membership covers one adult. Choose Family to include a spouse or partner, or remove them.`);
+      missing.push(`${rule.label} membership covers one adult. Choose Annual or Life to include a spouse or partner, or remove them.`);
     }
     if (draft.children.length > 0 && !rule.children) {
-      missing.push(`${rule.label} membership does not include children. Choose Family to include them, or remove them.`);
+      missing.push(`${rule.label} membership does not include children. Choose Annual or Life to include them, or remove them.`);
     }
   }
   if (draft.partner) {

@@ -16,6 +16,7 @@
  * Everything takes its database and clock as arguments so the emulator tests
  * (functions/test/emulator) drive the same code the functions run.
  */
+import * as logger from "firebase-functions/logger";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import {
   TIERS,
@@ -31,7 +32,6 @@ import {
   MembershipError,
   emailKey,
   logActivity,
-  parkedEmail,
   requireVerified,
   type Caller,
 } from "./store.js";
@@ -45,6 +45,13 @@ export const CONSENT_VERSION = "2026-12";
 
 /** Application states that still belong to the applicant (they may edit or withdraw). */
 const OPEN_STATES = ["draft", "withdrawn"];
+
+/**
+ * An application can be withdrawn and sent again. Each sending tells the
+ * applicant and the committee, up to this many times a year; after that the
+ * application still goes through, without the emails.
+ */
+const SUBMISSION_EMAILS = 5;
 
 function blankPerson(): Person {
   return { name: "", email: "", phone: "", profession: "", profileUrl: "", nativePlace: "" };
@@ -340,6 +347,7 @@ export async function submit(
       (!isTier(legacyTier) || legacyTier === tier);
     const renewing = !legacy && isTier(tier) && (await heldTier(db, householdId, year - 1, tx)) === tier;
     const autoApproved = legacy ? "legacy-member" : renewing ? "renewal" : null;
+    const submission = (Number(app.get("submissions")) || 0) + 1;
     const stamp = FieldValue.serverTimestamp();
 
     tx.update(appRef, {
@@ -349,6 +357,7 @@ export async function submit(
       consents: { ...consents, version: CONSENT_VERSION, at: stamp },
       submittedAt: stamp,
       submittedBy: caller.uid,
+      submissions: submission,
       updatedAt: stamp,
       ...(autoApproved
         ? { decidedAt: stamp, decidedBy: autoApproved === "legacy-member" ? "legacy-import" : "renewal", autoApproved }
@@ -365,13 +374,16 @@ export async function submit(
     if (autoApproved) {
       logActivity(db, tx, { type: "application.approved", householdId, actor: "system", data: { year, tier, autoApproved } });
       queueEmail(db, tx, { template: "T3", householdId, applicationId: appId });
+    } else if (submission <= SUBMISSION_EMAILS) {
+      // Approved at once needs no "received": the approval email follows.
+      queueEmail(db, tx, { template: "T2", householdId, applicationId: appId, submission });
+      queueEmail(db, tx, { template: "C1", householdId, applicationId: appId, submission });
     }
-    return { applicationId: appId, householdId, status: (autoApproved ? "approved" : "submitted") as "submitted" | "approved", autoApproved };
+    return { applicationId: appId, householdId, status: (autoApproved ? "approved" : "submitted") as "submitted" | "approved", autoApproved, submission };
   });
 
-  parkedEmail("T2 application received", { householdId: result.householdId, applicationId: result.applicationId });
-  if (result.status !== "approved") {
-    parkedEmail("C1 new application for the committee", { householdId: result.householdId, applicationId: result.applicationId });
+  if (!result.autoApproved && result.submission > SUBMISSION_EMAILS) {
+    logger.warn(`Application ${result.applicationId} sent for the ${result.submission}th time: no received or committee email`);
   }
   return { applicationId: result.applicationId, status: result.status, autoApproved: result.autoApproved };
 }

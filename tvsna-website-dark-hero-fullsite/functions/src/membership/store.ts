@@ -6,7 +6,6 @@
  * through membershipDb().
  */
 import * as admin from "firebase-admin";
-import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { MEMBERSHIP_DB } from "./config.js";
@@ -97,15 +96,4 @@ export function raiseAlert(db: Db, tx: Tx, kind: string, data: Record<string, un
     resolved: false,
     at: FieldValue.serverTimestamp(),
   });
-}
-
-/**
- * PARKED: the emails from the plan's catalogue not built yet (T2 application
- * received, T4 not approved, C1 new application for the committee). T3
- * approved, T5 receipt and T6 welcome are sent through the outbox in
- * email.ts; the rest move there the same way. Until then nothing is sent for
- * them, and the log line says so. Addresses are not logged.
- */
-export function parkedEmail(template: string, context: { householdId?: string | null; applicationId?: string }): void {
-  logger.info(`[email parked, phase 4] ${template} not sent`, context);
 }
