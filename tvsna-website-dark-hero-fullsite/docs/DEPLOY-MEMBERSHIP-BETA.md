@@ -1,0 +1,196 @@
+# Membership rebuild: deploy to beta for testing
+
+How to try the rebuilt membership system (PR #13) on the beta site,
+`https://vmsna--beta-a85outgv.web.app`, with Stripe in test mode.
+
+**Beta is not a separate environment.** The preview channel shares Firestore,
+Auth, Cloud Functions and Stripe with vmsna.org, so every backend step below
+changes production. They are chosen to touch as little of it as possible:
+
+| What | Effect on production |
+| --- | --- |
+| New `membership` database | New and empty. The default database is not touched. |
+| 12 new `membership*` functions | New. They do nothing until the beta pages call them. |
+| `stripeWebhook` | New (not deployed before). Receives what Stripe sends it. |
+| `syncRoleClaims` | New. Turns `roles/{uid}` documents into admin claims, as `main` intends. |
+| Web pages | Beta channel only. vmsna.org does not change. |
+
+Not deployed: the default database's rules, the other functions, and anything
+from the SES branch. State checked on 5 Dec 2026: only the default database
+exists (us-west1), 10 functions are live, and both Stripe secrets exist.
+
+## Rules for every step
+
+- **Never run `firebase deploy --only functions` without naming the
+  functions.** `notifyHelpRequest` and `notifyContactMessage` are live from
+  the SES branch, which this branch does not contain. A bare deploy would put
+  the Gmail versions back, and offer to delete functions this branch lacks.
+- **Test mode only.** No live Stripe key, no real card.
+- Run commands from `tvsna-website-dark-hero-fullsite`, on the
+  `feat/membership-rebuild` branch.
+- Don't merge PR #13 into `main` before step 1 has run. Once the code is on
+  `main`, every functions deploy from it needs the `membership` database to
+  exist. The Firebase CLI checks the database of every Firestore trigger, even
+  ones the deploy leaves out.
+
+## 0. Check the Stripe key is a test key
+
+The secret `STRIPE_SECRET_KEY` exists, but nothing records whether it is a test
+or a live key. Show only its first 8 characters:
+
+```powershell
+(firebase functions:secrets:access STRIPE_SECRET_KEY --project vmsna-e9bd0).Substring(0, 8)
+```
+
+It must print `sk_test_`. If it prints `sk_live_`, stop. Replace it with the
+test key (`firebase functions:secrets:set STRIPE_SECRET_KEY`, which prompts for
+the value) before going on.
+
+## 1. Create the membership database
+
+```powershell
+firebase deploy --only firestore --config firebase.membership-beta.json --project vmsna-e9bd0
+```
+
+`firebase.membership-beta.json` lists only the `membership` database. The
+deploy creates it in us-west1, then publishes `firestore.membership.rules`
+and `firestore.membership.indexes.json`. The indexes take a few minutes to
+build.
+
+Creating a database needs the Owner or Cloud Datastore Owner role; Editor is
+refused with HTTP 403. **Done on 5 Dec 2026**, after the deploying account was
+given Cloud Datastore Owner. The default database's rules release was checked
+afterwards and had not changed. A read and a write without signing in are
+both refused (403).
+
+To undo: `firebase firestore:databases:delete membership --project vmsna-e9bd0`.
+
+## 2. Stripe, in test mode
+
+In the Stripe dashboard, with **Test mode** on:
+
+1. **Dues prices.** Create a product "VMSNA membership dues" with four
+   **one-time** USD prices that match the join page
+   (`web/src/config/membership.ts`): Student $20, Individual $40, Family $75,
+   Life $1,000. Paste each `price_…` ID into `functions/.env`, which is
+   git-ignored and already sets `SITE_ORIGIN` to the beta URL, and uncomment
+   those lines.
+2. **Webhook.** Developers → Webhooks → add endpoint
+   `https://vmsna--beta-a85outgv.web.app/api/stripe/webhook`, subscribed to:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`, `checkout.session.expired`,
+   `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`.
+   Then put its signing secret in Firebase. The command prompts for it, so
+   the secret never lands on the command line:
+
+   ```powershell
+   firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --project vmsna-e9bd0
+   ```
+
+CAD is not set up, so the Canadian-dollar option refuses with a message.
+
+## 3. Deploy the functions
+
+Build, dry-run, then deploy the same list:
+
+```powershell
+npm --prefix functions run build
+$fns = "functions:membershipGetStatus,functions:membershipSaveDraft,functions:membershipSubmit,functions:membershipWithdraw,functions:membershipRenew,functions:membershipClaimPartnerSeat,functions:membershipCheckout,functions:membershipListApplications,functions:membershipDecide,functions:membershipGrantComplimentary,functions:membershipImportInvites,functions:membershipSyncAccess,functions:stripeWebhook,functions:syncRoleClaims"
+firebase deploy --only $fns --config firebase.membership-beta.json --project vmsna-e9bd0 --dry-run
+firebase deploy --only $fns --config firebase.membership-beta.json --project vmsna-e9bd0
+```
+
+The output must list exactly these 14, each as **created**, and none failed.
+The deploy also gives the functions' runtime service account
+(`…-compute@developer.gserviceaccount.com`) access to the two Stripe secrets,
+which any function that uses a secret needs. Because `stripeWebhook` declares
+`GMAIL_APP_PASSWORD` for its old receipt emails, it gets access to that one too.
+
+Making a function public needs Cloud Functions Admin
+(`cloudfunctions.functions.setIamPolicy`, `run.services.setIamPolicy`). Editor
+is refused before anything is deployed.
+
+**Done on 6 Dec 2026**, after the deploying account was given Cloud Functions
+Admin. All 14 were created and the other 10 functions did not change.
+Checked: the 12 HTTPS functions are public and the 2 triggers are not.
+`membershipCheckout` has the beta `SITE_ORIGIN` and the four test prices. The
+functions use `STRIPE_SECRET_KEY` version 2 and `STRIPE_WEBHOOK_SECRET`
+version 1. Calling `stripeWebhook` without a signature, directly or through the
+beta site, returns 400.
+
+To undo: `firebase functions:delete <name> --region us-central1 --project vmsna-e9bd0`
+for each.
+
+## 4. Deploy the pages to beta
+
+```powershell
+npm --prefix web run deploy:preview
+```
+
+This rebuilds the beta channel from this branch and resets its 14-day expiry.
+
+**Done on 6 Dec 2026** from commit 38da0f4. The channel now expires on
+20 Dec 2026. The live channel was not released; it was last released on
+8 Feb 2026. The built JavaScript targets `vmsna-e9bd0` and contains no emulator
+address.
+
+## 5. Make yourself an administrator
+
+The admin Applications page needs the `admin` claim on your sign-in.
+
+1. Sign in on beta once, so your account exists.
+2. Firebase console → Firestore → **(default)** database → `roles` →
+   add a document whose ID is your user ID (Authentication → Users), with
+   `admin: true` and `superAdmin: true` (booleans).
+3. `syncRoleClaims` copies it into your claims within seconds. Sign out of
+   beta and back in.
+
+Your email address must also be **verified**. Every membership function,
+including the admin ones, refuses an unverified sign-in, whatever its claims.
+Use "Resend verification email" on `/login/` or the verify step on `/join/`,
+then sign out and back in.
+
+**Done on 6 Dec 2026** for the deploying account: `roles/{uid}` was written,
+with an `adminAudit` entry, and the account's claims now read
+`{"admin":true,"superAdmin":true}`. Its email was not yet verified.
+
+## 6. What to test
+
+Use test email addresses you control, and the Stripe test card
+`4242 4242 4242 4242` (any future date, any CVC).
+
+Make test payments **only through the beta pages**. `stripeWebhook` sends
+anything that isn't a new membership payment to the old code. That includes a
+test-mode Payment Link or a checkout started from the Stripe dashboard. The old
+code books it in the production **(default)** database, and a one-time payment
+emails a real receipt through Gmail.
+
+1. **Apply:** go to `/join/` on beta, create a sign-in, and open the
+   verification email (Firebase sends that one). Fill in the form with a
+   partner email and a child, then send.
+2. **Approve:** go to `/admin/applications/`, where the application is under
+   "Waiting for review". Approve it.
+3. **Pay:** on `/account/`, pay in US dollars with the test card. Back on the
+   site, the page should show you as a member until 31 December, with a
+   member number and a receipt.
+4. **Partner:** sign up with the partner's email. The account page should
+   offer to join the household, and joining gives the same access.
+5. **Refund:** refund the payment in full in the Stripe dashboard. The
+   account page should say the membership has ended.
+6. **Decline:** send a second application and decline it with a shared
+   reason. The applicant should see the reason.
+
+The member directory will not open for these test members: the default
+database's rules, which honour the new claim, are not deployed here. No emails
+are sent apart from Firebase's own verification email. The rest are stubs
+that log `[email parked, phase 4]` (Cloud Logging).
+
+## 7. Clean up before launch
+
+- Delete the test data: `firebase firestore:databases:delete membership`,
+  then repeat step 1 for an empty database. Member numbers and receipt numbers
+  then start again from 1001 and 00001.
+- Delete the test accounts (Authentication → Users), and their `roles`
+  documents unless they are real administrators.
+- Set `SITE_ORIGIN=https://vmsna.org` and switch Stripe to live keys and live
+  prices only as part of the real launch.
