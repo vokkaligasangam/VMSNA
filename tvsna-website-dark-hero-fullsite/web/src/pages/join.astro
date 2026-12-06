@@ -941,7 +941,10 @@ const steps = [
     color: var(--text);
   }
 
-  .group legend + * {
+  /* Every sibling, not just the next one: the next one may be hidden (the
+     "About you" welcome note), and then the field after it sat beside the
+     floated legend, squeezed to a sliver. */
+  .group legend ~ * {
     clear: both;
   }
 
