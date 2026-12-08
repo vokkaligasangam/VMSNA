@@ -11,8 +11,8 @@ const year = new Date().getFullYear();
       <div class="ftr__brand">
         <Logo size={42} onDark={true} />
         <p class="ftr__blurb">
-          A volunteer-run, non-profit community of Tamil Nadu Vokkaliga families
-          across the United States, Canada and India.
+          A volunteer-led, nonprofit community organization bringing together
+          Vokkaliga individuals and families across North America.
         </p>
         <ul class="ftr__social">
           <li><a href={site.social.facebook} rel="noopener">Facebook group</a></li>
@@ -38,7 +38,7 @@ const year = new Date().getFullYear();
     </div>
 
     <div class="ftr__bottom">
-      <p>&copy; {year} {site.legalName}. All rights reserved.</p>
+      <p>&copy; {year} {site.legalName.toUpperCase()}. All rights reserved.</p>
       <ul>
         <li><a href="/privacy/">Privacy</a></li>
         <li><a href="/contact/">Contact</a></li>

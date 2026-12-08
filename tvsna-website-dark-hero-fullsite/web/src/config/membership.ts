@@ -16,7 +16,7 @@
   They are shown as they were before this change, not newly promised.
 */
 
-export type TierId = 'student' | 'individual' | 'family' | 'life';
+export type TierId = 'annual' | 'life';
 
 export interface Tier {
   id: TierId;
@@ -34,56 +34,37 @@ export interface Tier {
   popular?: boolean;
 }
 
+/*
+  Two memberships (committee decision, 6 December 2026). Prices must match
+  DUES_MINOR_UNITS in functions/src/membership/config.ts and the Stripe prices.
+*/
 export const tiers: Tier[] = [
   {
-    id: 'student',
-    name: 'Student',
-    price: 20,
+    id: 'annual',
+    name: 'Annual',
+    price: 25,
     cadence: 'year',
-    blurb: 'Start your place in the network early.',
-    who: 'Full-time students aged 18 or older.',
-    term: 'Renews every year. Cancel any time.',
-    includes: ['Member directory', 'Mentorship network', 'Member event rates', 'Vote at the General Body Meeting'],
-  },
-  {
-    id: 'individual',
-    name: 'Individual',
-    price: 40,
-    cadence: 'year',
-    blurb: 'Full membership for one adult.',
-    who: 'One adult member.',
-    term: 'Renews every year. Cancel any time.',
-    includes: ['Member directory', 'Mentorship network', 'Member event rates', 'Vote at the General Body Meeting'],
-  },
-  {
-    id: 'family',
-    name: 'Family',
-    price: 75,
-    cadence: 'year',
-    blurb: 'One membership for your whole household.',
-    who: 'Spouses or partners and their children in the same household.',
-    term: 'Renews every year. Cancel any time.',
+    blurb: 'One price for a single adult, a student or a whole family.',
+    who: 'A single adult, a student, or spouses or partners and their children in the same household.',
+    term: 'Valid to 31 December. Renew each year.',
     includes: [
-      'Everything in Individual',
-      'Both spouses or partners in the directory',
-      'Youth programmes and classes',
-      'Scholarship eligibility',
+      'Member directory',
+      'Mentorship network',
+      'Member event rates',
+      'Vote at the General Body Meeting',
+      'Youth programmes and scholarship eligibility for children',
     ],
     popular: true,
   },
   {
     id: 'life',
     name: 'Life',
-    price: 1000,
+    price: 250,
     cadence: 'once',
-    blurb: 'Pay once. Belong for life.',
-    who: 'A household, permanently.',
+    blurb: 'Pay once. Belong for life, as a couple.',
+    who: 'A couple, permanently.',
     term: 'One-time payment. Never renews.',
-    includes: [
-      'Everything in Family, permanently',
-      'Recognised as a founding supporter',
-      'The only option payable from India',
-    ],
+    includes: ['Everything in Annual, permanently', 'Covers both of you', 'Recognised as a founding supporter'],
   },
 ];
 
@@ -102,7 +83,7 @@ export interface CompareRow {
   tiers: Partial<Record<TierId, true | string>>;
 }
 
-const ALL = { student: true, individual: true, family: true, life: true } as const;
+const ALL = { annual: true, life: true } as const;
 
 export const compare: { group: string; rows: CompareRow[] }[] = [
   {
@@ -117,18 +98,17 @@ export const compare: { group: string; rows: CompareRow[] }[] = [
   {
     group: 'Family',
     rows: [
-      { label: 'Adults covered', tiers: { student: '1', individual: '1', family: '2', life: '2' } },
-      { label: 'Children in the household', tiers: { family: true, life: true } },
-      { label: 'Youth programmes and classes', tiers: { family: true, life: true } },
-      { label: 'Scholarship eligibility', tiers: { family: true, life: true } },
+      { label: 'Adults covered', tiers: { annual: 'Up to 2', life: '2' } },
+      { label: 'Children in the household', tiers: ALL },
+      { label: 'Youth programmes and classes', tiers: ALL },
+      { label: 'Scholarship eligibility', tiers: ALL },
     ],
   },
   {
     group: 'Term',
     rows: [
-      { label: 'Renewal', tiers: { student: 'Yearly', individual: 'Yearly', family: 'Yearly', life: 'Never' } },
+      { label: 'Renewal', tiers: { annual: 'Yearly', life: 'Never' } },
       { label: 'Recognised as a founding supporter', tiers: { life: true } },
-      { label: 'Payable from India', hint: 'Recurring card mandates from India are unreliable', tiers: { life: true } },
     ],
   },
 ];

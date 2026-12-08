@@ -1,0 +1,14 @@
+{
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs24"
+  },
+  "firestore": [
+    {
+      "database": "membership",
+      "location": "us-west1",
+      "rules": "firestore.membership.rules",
+      "indexes": "firestore.membership.indexes.json"
+    }
+  ]
+}

@@ -113,8 +113,7 @@ export function mountInbox(config: InboxConfig) {
 
   async function setHandled(id: string, handled: boolean) {
     try {
-      const [{ db }, fs] = await Promise.all([import('./firebase'), import('firebase/firestore')]);
-      const { auth } = await import('./firebase');
+      const [{ db, auth }, fs] = await Promise.all([import('./firebase'), import('firebase/firestore')]);
       await fs.updateDoc(fs.doc(db(), config.collection, id), {
         status: handled ? 'handled' : 'pending',
         assignedTo: handled ? auth().currentUser?.email ?? null : null,

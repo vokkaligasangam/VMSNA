@@ -89,10 +89,17 @@ const tools = [
         }
       };
 
-      show('pending', await count('membershipApplications', 'status', 'pending'));
-      show('welfare', await count('helpRequests', 'status', 'pending'));
-      show('contact', await count('contactMessages', 'status', 'unread'));
-      show('drafts', await count('events', 'status', 'draft'));
+      // In parallel: one after another, each count waited for the last.
+      const [pending, welfare, contact, drafts] = await Promise.all([
+        count('membershipApplications', 'status', 'pending'),
+        count('helpRequests', 'status', 'pending'),
+        count('contactMessages', 'status', 'unread'),
+        count('events', 'status', 'draft'),
+      ]);
+      show('pending', pending);
+      show('welfare', welfare);
+      show('contact', contact);
+      show('drafts', drafts);
     },
     { once: true },
   );

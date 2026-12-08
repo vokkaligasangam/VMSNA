@@ -194,6 +194,11 @@ process.env.STRIPE_PRICE_LIFE_USD = 'price_life_usd';
 const { createPortalSession, createCheckoutSession } = require('../lib/stripe/sessions.js');
 const { deleteMyAccount } = require('../lib/account.js');
 const { reconcileSubscriptions } = require('../lib/stripe/reconcile.js');
+// The rebuilt membership system (membership/payments.ts) sees every event
+// first. These events are not its own; this suite covers the legacy handlers
+// behind it, and functions/test/emulator covers the router itself.
+require('../lib/membership/payments.js').routeMembershipStripeEvent = async () => false;
+
 const { stripeWebhook } = require('../lib/stripe/webhook.js');
 
 const caller = (uid) => ({ auth: { uid, token: { email: `${uid}@example.com`, email_verified: true } }, data: {} });

@@ -1,6 +1,6 @@
 ---
 tier: office-bearer
-role: "Communication Director"
+role: "Communications Director"
 order: 2
 name: "Jegan Thirupathi"
 ---
