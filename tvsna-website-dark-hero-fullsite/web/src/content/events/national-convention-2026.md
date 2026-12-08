@@ -4,7 +4,7 @@ start: 2026-09-05
 end: 2026-09-07
 location: Dallas, Texas
 chapter: South
-summary: The inaugural national gathering of Tamil Nadu Vokkaliga families across the United States and Canada, over Labor Day weekend.
+summary: The inaugural national gathering of Vokkaliga families across the United States and Canada, over Labor Day weekend.
 recap: true
 featured: true
 ---

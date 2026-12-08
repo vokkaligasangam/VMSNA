@@ -58,7 +58,7 @@ const en = {
   'gate.guestTitle': 'This is for members',
 
   'footer.blurb':
-    'A volunteer-run, non-profit community of Tamil Nadu Vokkaliga families across the United States, Canada and India.',
+    'A volunteer-led, nonprofit community organization bringing together Vokkaliga individuals and families across North America.',
   'footer.rights': 'All rights reserved.',
 
   'common.readMore': 'Read more',
