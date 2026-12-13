@@ -1,6 +1,6 @@
 ---
 tier: advisor
-role: "Executive Advisory Committee"
-order: 4
+role: "Advisory Board"
+order: 2
 name: "Suganthi Jayabalan"
 ---

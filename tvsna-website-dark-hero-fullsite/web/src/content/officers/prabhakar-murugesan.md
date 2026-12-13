@@ -1,6 +1,6 @@
 ---
 tier: advisor
-role: "Executive Advisory Committee"
-order: 3
+role: "Advisory Board"
+order: 5
 name: "Prabhakar Murugesan"
 ---

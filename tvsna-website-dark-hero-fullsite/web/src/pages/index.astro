@@ -31,7 +31,7 @@ const split = partition(staticEvents);
 const upcoming = split.upcoming.slice(0, 3);
 const recent = split.past.slice(0, 2);
 
-const chapters = (await getCollection('chapters')).sort(
+const chapters = (await getCollection('chapters', (c) => c.data.country !== 'IN')).sort(
   (a, b) => a.data.order - b.data.order,
 );
 
@@ -54,7 +54,7 @@ const fmt = (d: Date) => formatDate(d, 'short');
       </p>
       <h1>The fields we came from,<br />the families we are now</h1>
       <p class="hero__lead">
-        Seven chapters across the United States, Canada and India — keeping our
+        Chapters across the United States and Canada — keeping our
         language and heritage alive for the next generation, and standing behind
         each other's families.
       </p>

@@ -1,6 +1,6 @@
 ---
 tier: advisor
-role: "Executive Advisory Committee"
+role: "Advisory Board"
 order: 1
 name: "Vijay Dasappa"
 ---

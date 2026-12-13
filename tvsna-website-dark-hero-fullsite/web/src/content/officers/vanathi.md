@@ -1,6 +1,6 @@
 ---
 tier: advisor
-role: "Executive Advisory Committee"
-order: 7
+role: "Advisory Board"
+order: 4
 name: "Vanathi Kumaresan"
 ---
