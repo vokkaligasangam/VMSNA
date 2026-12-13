@@ -306,6 +306,30 @@ test('checkout is refused once paid, and an older open checkout is closed when a
   await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd' }, NOW), 'already-exists');
 });
 
+test('an approved Annual member may choose Life at payment, and back, but nothing else', async () => {
+  const stripe = fakeStripe();
+  const { primary, householdId, applicationId } = await approvedFamily(stripe);
+  await rejects(pay.createCheckout(db, stripe, primary, { currency: 'usd', tier: 'gold' }, NOW), 'invalid-argument');
+
+  const { sessionId } = await pay.createCheckout(db, stripe, primary, { currency: 'usd', tier: 'life' }, NOW);
+  const life = stripe.sessions.find((s) => s.id === sessionId);
+  assert.deepEqual(life.params.line_items, [{ price: 'price_life_usd', quantity: 1 }]);
+  assert.equal(life.metadata.tier, 'life');
+  const app = (await db.collection('applications').doc(applicationId).get()).data();
+  assert.equal(app.tier, 'life');
+  assert.equal(app.approvedTier, 'annual');
+
+  // Back to the approved type is allowed; the Life session is closed.
+  await pay.createCheckout(db, stripe, primary, { currency: 'usd', tier: 'annual' }, NOW);
+  assert.ok(stripe.calls.expired.includes(life.id));
+  assert.equal((await db.collection('applications').doc(applicationId).get()).get('tier'), 'annual');
+
+  // Paying Life activates Life, not a held-for-review mismatch.
+  const { sessionId: again } = await pay.createCheckout(db, stripe, primary, { currency: 'usd', tier: 'life' }, NOW);
+  await pay.handleMembershipStripeEvent(db, auth, paidEvent(stripe.sessions.find((s) => s.id === again), { pi: 'pi_up', amount: 25000 }));
+  assert.equal((await db.collection('memberships').doc(`${householdId}_life`).get()).get('state'), 'active');
+});
+
 test('checkout refusals: not approved, bad currency, no price, someone else\'s customer', async () => {
   const stripe = fakeStripe();
   const primary = await person('pending');
@@ -968,4 +992,70 @@ test('an application approved at once sends the approval, not "received" or a co
   const sent = await reg.submit(db, primary, CONSENTS, NOW);
   assert.equal(sent.status, 'approved');
   assert.deepEqual((await outbox()).map((d) => d.id), [`T3_${applicationId}`]);
+});
+
+// ------------------------------------------------------------ sign-in emails
+
+const authEmails = require('../../lib/membership/authEmails.js');
+
+function fakeLinks() {
+  const calls = [];
+  return {
+    calls,
+    async generateEmailVerificationLink(e, s) { calls.push(['verify', e, s.url]); return `https://link/verify?${e}`; },
+    async generatePasswordResetLink(e, s) {
+      calls.push(['reset', e, s.url]);
+      if (e.startsWith('nobody')) throw Object.assign(new Error('no user'), { code: 'auth/user-not-found' });
+      return `https://link/reset?${e}`;
+    },
+  };
+}
+
+test('verification email goes out through our mailer, signed VMSNA Admin, and is rate limited', async () => {
+  const links = fakeLinks();
+  const sent = [];
+  const mail = async (m) => { sent.push(m); return true; };
+  const who = { uid: 'u1', email: 'new@yahoo.com', emailVerified: false };
+
+  await authEmails.sendVerificationEmail(db, links, mail, who, 'https://vmsna--beta-a85outgv.web.app', NOW);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'new@yahoo.com');
+  assert.match(sent[0].html, /VMSNA Admin/);
+  assert.match(sent[0].html, /https:\/\/link\/verify/);
+  assert.equal(links.calls[0][2], 'https://vmsna--beta-a85outgv.web.app/join/');
+
+  // A second ask within a minute is refused; after a minute it goes.
+  await rejects(authEmails.sendVerificationEmail(db, links, mail, who, null, NOW), 'resource-exhausted');
+  await authEmails.sendVerificationEmail(db, links, mail, who, null, new Date(NOW.getTime() + 61_000));
+  assert.equal(sent.length, 2);
+
+  await rejects(authEmails.sendVerificationEmail(db, links, mail, { ...who, emailVerified: true }, null, NOW), 'already-exists');
+});
+
+test('the return link only ever points at this site', () => {
+  assert.equal(authEmails.continueUrl('https://evil.example', '/join/'), 'https://vmsna.org/join/');
+  assert.equal(authEmails.continueUrl('http://localhost:4321', '/join/'), 'http://localhost:4321/join/');
+});
+
+test('password reset answers the same for an unknown address, and sends nothing', async () => {
+  const links = fakeLinks();
+  const sent = [];
+  const mail = async (m) => { sent.push(m); return true; };
+  assert.deepEqual(await authEmails.sendPasswordReset(db, links, mail, { email: 'nobody@x.com' }, null, NOW), { sent: true });
+  assert.equal(sent.length, 0);
+  await authEmails.sendPasswordReset(db, links, mail, { email: 'Member@X.com' }, null, NOW);
+  assert.equal(sent[0].to, 'member@x.com');
+  await rejects(authEmails.sendPasswordReset(db, links, mail, { email: 'not-an-email' }, null, NOW), 'invalid-argument');
+});
+
+test('a written sign-in email is queued, sent once, and its link is not kept', async () => {
+  await email.queueRenderedEmail(db, { to: 'x@yahoo.com', subject: 'Verify', html: '<a href="https://link/secret">go</a>' });
+  const queued = (await db.collection(email.OUTBOX).where('template', '==', 'A1').get()).docs[0];
+  const sent = [];
+  assert.equal(await email.deliverEmail(db, queued.id, async (m) => { sent.push(m); return true; }), 'sent');
+  assert.equal(sent[0].to, 'x@yahoo.com');
+  assert.match(sent[0].html, /link\/secret/);
+  const after = (await queued.ref.get()).data();
+  assert.equal(after.status, 'sent');
+  assert.equal(after.html, undefined, 'the sign-in link is removed once sent');
 });

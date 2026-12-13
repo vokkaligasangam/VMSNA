@@ -33,6 +33,8 @@ export {
   membershipRenew,
   membershipClaimPartnerSeat,
   membershipCheckout,
+  membershipSendVerification,
+  membershipSendPasswordReset,
   membershipListApplications,
   membershipDecide,
   membershipGrantComplimentary,

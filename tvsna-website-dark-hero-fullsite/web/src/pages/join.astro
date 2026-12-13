@@ -110,6 +110,10 @@ const steps = [
                 <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" />
                 <span class="field__hint">At least 8 characters.</span>
               </div>
+              <div class="field">
+                <label for="password2">Retype the password</label>
+                <input id="password2" name="password2" type="password" required minlength="8" autocomplete="new-password" />
+              </div>
               <div class="wiz__nav">
                 <button class="btn btn--ghost" type="button" data-back="signin">Back</button>
                 <button class="btn btn--primary" type="button" data-create>Create my sign-in</button>
@@ -183,7 +187,62 @@ const steps = [
             <div class="field-row">
               <div class="field">
                 <label for="a-region" data-region-label>State</label>
-                <input id="a-region" data-f="address.region" type="text" required maxlength="60" autocomplete="address-level1" />
+                <select id="a-region" data-f="address.region" data-region-us required autocomplete="address-level1">
+                  <option value="">Choose a state</option>
+                  <option value="AL">Alabama</option>
+                  <option value="AK">Alaska</option>
+                  <option value="AZ">Arizona</option>
+                  <option value="AR">Arkansas</option>
+                  <option value="CA">California</option>
+                  <option value="CO">Colorado</option>
+                  <option value="CT">Connecticut</option>
+                  <option value="DE">Delaware</option>
+                  <option value="DC">District of Columbia</option>
+                  <option value="FL">Florida</option>
+                  <option value="GA">Georgia</option>
+                  <option value="HI">Hawaii</option>
+                  <option value="ID">Idaho</option>
+                  <option value="IL">Illinois</option>
+                  <option value="IN">Indiana</option>
+                  <option value="IA">Iowa</option>
+                  <option value="KS">Kansas</option>
+                  <option value="KY">Kentucky</option>
+                  <option value="LA">Louisiana</option>
+                  <option value="ME">Maine</option>
+                  <option value="MD">Maryland</option>
+                  <option value="MA">Massachusetts</option>
+                  <option value="MI">Michigan</option>
+                  <option value="MN">Minnesota</option>
+                  <option value="MS">Mississippi</option>
+                  <option value="MO">Missouri</option>
+                  <option value="MT">Montana</option>
+                  <option value="NE">Nebraska</option>
+                  <option value="NV">Nevada</option>
+                  <option value="NH">New Hampshire</option>
+                  <option value="NJ">New Jersey</option>
+                  <option value="NM">New Mexico</option>
+                  <option value="NY">New York</option>
+                  <option value="NC">North Carolina</option>
+                  <option value="ND">North Dakota</option>
+                  <option value="OH">Ohio</option>
+                  <option value="OK">Oklahoma</option>
+                  <option value="OR">Oregon</option>
+                  <option value="PA">Pennsylvania</option>
+                  <option value="PR">Puerto Rico</option>
+                  <option value="RI">Rhode Island</option>
+                  <option value="SC">South Carolina</option>
+                  <option value="SD">South Dakota</option>
+                  <option value="TN">Tennessee</option>
+                  <option value="TX">Texas</option>
+                  <option value="UT">Utah</option>
+                  <option value="VT">Vermont</option>
+                  <option value="VA">Virginia</option>
+                  <option value="WA">Washington</option>
+                  <option value="WV">West Virginia</option>
+                  <option value="WI">Wisconsin</option>
+                  <option value="WY">Wyoming</option>
+                </select>
+                <input data-region-text type="text" maxlength="60" autocomplete="address-level1" hidden disabled />
               </div>
               <div class="field">
                 <label for="a-postal" data-postal-label>ZIP code</label>
@@ -505,12 +564,22 @@ const steps = [
 
   function fillDraft(d: Partial<api.Draft> & { primary?: Partial<api.Person>; partner?: Partial<api.Person> | null }) {
     const set = (path: string, value: unknown) => {
-      if (value !== undefined && value !== null && value !== '') field(path).value = String(value);
+      if (value === undefined || value === null || value === '') return;
+      const el = field(path);
+      const s = String(value);
+      el.value = s;
+      // A state saved as a full name ("Texas") still picks its option in the dropdown.
+      if (el instanceof HTMLSelectElement && el.value !== s) {
+        const hit = [...el.options].find((o) => o.text.toLowerCase() === s.trim().toLowerCase());
+        if (hit) el.value = hit.value;
+      }
     };
     setTier(d.tier ?? null);
     for (const k of ['name', 'phone', 'profession', 'profileUrl', 'nativePlace'] as const) set(`primary.${k}`, d.primary?.[k]);
     for (const k of ['name', 'email', 'phone', 'profession', 'profileUrl', 'nativePlace'] as const) set(`partner.${k}`, d.partner?.[k]);
-    for (const k of ['line1', 'line2', 'city', 'region', 'postalCode', 'country'] as const) set(`address.${k}`, d.address?.[k]);
+    set('address.country', d.address?.country);
+    relabelRegion();
+    for (const k of ['line1', 'line2', 'city', 'region', 'postalCode'] as const) set(`address.${k}`, d.address?.[k]);
     set('chapter', d.chapter);
     if (d.children?.length) {
       kids.replaceChildren();
@@ -532,6 +601,28 @@ const steps = [
     const [r, p] = names[val('address.country')] ?? names.US;
     wiz.querySelector('[data-region-label]')!.textContent = r;
     wiz.querySelector('[data-postal-label]')!.textContent = p;
+
+    // The US gets a dropdown of states; other countries keep the free-text box.
+    const us = val('address.country') === 'US';
+    const pick = wiz.querySelector<HTMLSelectElement>('[data-region-us]')!;
+    const text = wiz.querySelector<HTMLInputElement>('[data-region-text]')!;
+    const [on, off] = us ? [pick, text] : [text, pick];
+    if (on.dataset.f) return;
+    const prior = off.value.trim();
+    off.removeAttribute('data-f');
+    off.id = '';
+    Object.assign(off, { hidden: true, disabled: true, required: false });
+    on.dataset.f = 'address.region';
+    on.id = 'a-region';
+    Object.assign(on, { hidden: false, disabled: false, required: true });
+    if (us) {
+      const hit = [...pick.options].find(
+        (o) => o.value && (o.value === prior.toUpperCase() || o.text.toLowerCase() === prior.toLowerCase()),
+      );
+      pick.value = hit?.value ?? '';
+    } else {
+      text.value = prior;
+    }
   }
 
   async function save(): Promise<boolean> {
@@ -740,9 +831,11 @@ const steps = [
 
   // ------------------------------------------------------------ sign-in
 
-  const verifySettings = () => ({ url: `${location.origin}/join/` });
-
   async function createSignIn() {
+    const pw2 = document.getElementById('password2') as HTMLInputElement;
+    pw2.setCustomValidity(
+      pw2.value === (document.getElementById('password') as HTMLInputElement).value ? '' : 'The two passwords do not match.',
+    );
     if (busy || !valid('signin')) return;
     quiet();
     busy = true;
@@ -751,8 +844,12 @@ const steps = [
       const email = (document.getElementById('email') as HTMLInputElement).value.trim();
       const password = (document.getElementById('password') as HTMLInputElement).value;
       const cred = await a.createUserWithEmailAndPassword(auth(), email, password);
-      await a.sendEmailVerification(cred.user, verifySettings());
       showVerify(cred.user.email ?? '');
+      try {
+        await api.sendVerification();
+      } catch (error) {
+        say('error', `${api.readableError(error)} Use "Send it again" below.`);
+      }
     } catch (error) {
       const code = (error as { code?: string })?.code ?? '';
       say(
@@ -795,12 +892,10 @@ const steps = [
   async function resend() {
     if (!user) return;
     try {
-      const { sendEmailVerification } = await import('firebase/auth');
-      await sendEmailVerification(user, verifySettings());
+      await api.sendVerification();
       say('success', 'Sent. Please check your inbox, and your spam folder.');
     } catch (error) {
-      const code = (error as { code?: string })?.code ?? '';
-      say('error', code === 'auth/too-many-requests' ? 'Too many emails in a short time. Please wait a few minutes.' : 'We could not send it. Please try again.');
+      say('error', api.readableError(error));
     }
   }
 

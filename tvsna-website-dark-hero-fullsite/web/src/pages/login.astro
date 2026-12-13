@@ -137,11 +137,8 @@ import PageLayout from '../layouts/PageLayout.astro';
       return;
     }
     try {
-      const [{ auth }, { sendPasswordResetEmail }] = await Promise.all([
-        import('../lib/firebase'),
-        import('firebase/auth'),
-      ]);
-      await sendPasswordResetEmail(auth(), email);
+      const { sendPasswordReset } = await import('../lib/membershipApi');
+      await sendPasswordReset(email);
     } catch (error) {
       console.error('Password reset failed', error);
     }
@@ -161,15 +158,18 @@ import PageLayout from '../layouts/PageLayout.astro';
       return;
     }
     try {
-      const [{ auth }, { signInWithEmailAndPassword, sendEmailVerification, signOut }] =
-        await Promise.all([import('../lib/firebase'), import('firebase/auth')]);
+      const [{ auth }, { signInWithEmailAndPassword, signOut }, { sendVerification }] = await Promise.all([
+        import('../lib/firebase'),
+        import('firebase/auth'),
+        import('../lib/membershipApi'),
+      ]);
       const cred = await signInWithEmailAndPassword(auth(), email, password);
       if (cred.user.emailVerified) {
         say('info', 'That email is already verified — you can sign in normally.');
         await signOut(auth());
         return;
       }
-      await sendEmailVerification(cred.user);
+      await sendVerification();
       await signOut(auth());
       say('success', 'Verification email sent. Please check your inbox and your spam folder.');
     } catch {

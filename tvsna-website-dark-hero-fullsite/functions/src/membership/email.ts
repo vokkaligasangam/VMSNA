@@ -30,7 +30,7 @@ type Tx = FirebaseFirestore.Transaction;
 
 export const OUTBOX = "emailOutbox";
 
-export type Template = "T2" | "T3" | "T4" | "T5" | "T6" | "C1";
+export type Template = "T2" | "T3" | "T4" | "T5" | "T6" | "C1" | "A1";
 
 export interface OutboxRequest {
   template: Template;
@@ -63,7 +63,27 @@ function outboxId(r: OutboxRequest): string {
       return `T5_${r.paymentId}`;
     case "T6":
       return `T6_${r.householdId}`;
+    case "A1":
+      throw new Error("A1 emails are queued with queueRenderedEmail");
   }
+}
+
+/**
+ * Queue an email that is already written: the sign-in emails (A1), whose
+ * links Firebase Auth makes in a function that may use Auth, while sending
+ * stays with the one account the mail service trusts. The body holds a
+ * sign-in link, so it is removed once the email has gone.
+ */
+export async function queueRenderedEmail(db: Db, message: { to: string; subject: string; html: string }): Promise<void> {
+  await db.collection(OUTBOX).add({
+    template: "A1",
+    to: message.to,
+    subject: message.subject,
+    html: message.html,
+    status: "pending",
+    attempts: 0,
+    createdAt: FieldValue.serverTimestamp(),
+  });
 }
 
 /**
@@ -377,6 +397,8 @@ export async function composeEmail(db: Db, request: FirebaseFirestore.DocumentDa
       return receipt(db, request);
     case "T6":
       return welcome(db, request);
+    case "A1":
+      return { to: String(request.to), subject: String(request.subject), html: String(request.html) };
     default:
       throw new Unsendable(`Unknown template ${String(request.template)}`);
   }
@@ -417,6 +439,7 @@ export async function deliverEmail(db: Db, id: string, send: SendFn): Promise<"s
     status: ok ? "sent" : "failed",
     to: message.to,
     subject: message.subject,
+    ...(claimed.template === "A1" ? { html: FieldValue.delete() } : {}),
     ...(ok ? { sentAt: FieldValue.serverTimestamp() } : { error: "The mail service did not accept it (see the function log)", failedAt: FieldValue.serverTimestamp() }),
   });
   if (ok) logger.info(`Email ${id} sent`);

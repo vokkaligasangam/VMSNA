@@ -28,7 +28,9 @@ export type ErrorCode =
   | "permission-denied"
   | "already-exists"
   | "aborted"
-  | "unauthenticated";
+  | "unauthenticated"
+  | "resource-exhausted"
+  | "unavailable";
 
 export class MembershipError extends Error {
   constructor(

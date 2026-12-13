@@ -109,7 +109,7 @@ export async function send(options: {
  * addresses verified in SES; anything else is rejected and logged.
  */
 export const SES_SERVICE_ACCOUNT = "vmsna-mailer@";
-export const SES_FROM = process.env.SES_FROM || "VMSNA <support@vmsna.org>";
+export const SES_FROM = process.env.SES_FROM || "VMSNA Admin <support@vmsna.org>";
 const SES_REGION = process.env.SES_REGION || "us-west-2";
 const SES_ROLE_ARN =
   process.env.SES_ROLE_ARN || "arn:aws:iam::787634431544:role/vmsna-firebase-ses-sender";

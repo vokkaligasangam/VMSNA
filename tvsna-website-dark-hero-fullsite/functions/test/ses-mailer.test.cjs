@@ -65,11 +65,11 @@ test('sends from support@vmsna.org through the configuration set', async () => {
     html: '<p>hello</p>',
   });
   assert.equal(ok, true);
-  assert.equal(SES_FROM, 'VMSNA <support@vmsna.org>');
+  assert.equal(SES_FROM, 'VMSNA Admin <support@vmsna.org>');
   assert.equal(SES_SERVICE_ACCOUNT, 'vmsna-mailer@');
 
   const { input, accessKeyId } = calls.ses.at(-1);
-  assert.equal(input.FromEmailAddress, 'VMSNA <support@vmsna.org>');
+  assert.equal(input.FromEmailAddress, 'VMSNA Admin <support@vmsna.org>');
   assert.deepEqual(input.Destination, { ToAddresses: ['admin@example.com'] });
   assert.deepEqual(input.ReplyToAddresses, ['family@example.com']);
   assert.equal(input.ConfigurationSetName, 'vmsna-membership');

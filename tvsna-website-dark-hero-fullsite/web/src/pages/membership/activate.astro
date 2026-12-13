@@ -65,19 +65,13 @@ import { tiers } from '../../config/membership';
             <select id="currency">
               <option value="usd">United States (USD)</option>
               <option value="cad">Canada (CAD)</option>
-              <option value="inr">India (INR)</option>
             </select>
-            <p class="region__note" id="region-note" hidden>
-              Recurring card payments from Indian cards are unreliable under RBI
-              e-mandate rules, so only the one-time Life membership is offered
-              for India.
-            </p>
           </div>
 
           <ul class="tiers">
             {
               tiers.map((t) => (
-                <li class={`tier ${t.popular ? 'tier--popular' : ''}`} data-tier={t.id} data-recurring={t.id === 'life' ? 'false' : 'true'}>
+                <li class={`tier ${t.popular ? 'tier--popular' : ''}`} data-tier={t.id}>
                   <p class="tier__flag">{t.popular ? 'Most families choose this' : ''}</p>
                   <h2>{t.name}</h2>
                   <p class="tier__price">
@@ -107,12 +101,11 @@ import { tiers } from '../../config/membership';
 <script>
   import { startAuth, onAuth } from '../../lib/authStore';
   import { needsActivation } from '../../lib/access';
-  import { readableError } from '../../lib/adminApi';
+  import { startCheckout, readableError, type TierId } from '../../lib/membershipApi';
 
   startAuth();
 
   const currency = document.getElementById('currency') as HTMLSelectElement | null;
-  const regionNote = document.getElementById('region-note');
 
   function say(tone: 'error' | 'info', message: string) {
     const box = document.querySelector<HTMLElement>('[data-pay-status]');
@@ -122,25 +115,6 @@ import { tiers } from '../../config/membership';
     box.textContent = message;
   }
 
-  /* India is Life-only. Showing that as a disabled card with a reason is
-     clearer than letting someone pick a tier and fail at checkout. */
-  function applyRegion() {
-    const india = currency?.value === 'inr';
-    if (regionNote) regionNote.hidden = !india;
-    document.querySelectorAll<HTMLElement>('[data-tier]').forEach((el) => {
-      const recurring = el.dataset.recurring === 'true';
-      const blocked = india && recurring;
-      el.classList.toggle('tier--unavailable', blocked);
-      const btn = el.querySelector('button');
-      if (btn) {
-        btn.disabled = blocked;
-        btn.textContent = blocked ? 'Not available for India' : `Choose ${el.querySelector('h2')?.textContent ?? ''}`.trim();
-      }
-    });
-  }
-
-  currency?.addEventListener('change', applyRegion);
-  applyRegion();
 
   /* Highlight the membership they applied for — from the approval email's
      link first, then their application. They can still choose another. */
@@ -166,16 +140,10 @@ import { tiers } from '../../config/membership';
       say('info', 'Taking you to Stripe’s secure checkout…');
 
       try {
-        const [{ functions }, { httpsCallable }] = await Promise.all([
-          import('../../lib/firebase'),
-          import('firebase/functions'),
-        ]);
-        const result = await httpsCallable(
-          functions(),
-          'createCheckoutSession',
-        )({ tier, currency: currency?.value ?? 'usd' });
-        const { url } = result.data as { url: string };
-        if (!url) throw new Error('Stripe did not return a checkout URL.');
+        // Dues are one-time payments. The server checks the choice against
+        // the approved application: Life is always allowed, anything else
+        // only if it is the type that was approved.
+        const { url } = await startCheckout((currency?.value ?? 'usd') as 'usd' | 'cad', tier as TierId);
         location.assign(url);
       } catch (error) {
         say('error', readableError(error));

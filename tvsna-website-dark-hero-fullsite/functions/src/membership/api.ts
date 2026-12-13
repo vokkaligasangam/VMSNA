@@ -19,8 +19,9 @@ import { syncHouseholdAccess } from "./access.js";
 import { claimPartnerSeat, getStatus, renew, saveDraft, submit, withdraw } from "./registration.js";
 import { decide, grantComplimentary, importInvites, listApplications } from "./review.js";
 import { createCheckout, type StripeLike } from "./payments.js";
-import { OUTBOX, deliverEmail } from "./email.js";
+import { OUTBOX, deliverEmail, queueRenderedEmail } from "./email.js";
 import { SES_SERVICE_ACCOUNT, sendSes } from "../lib/mailer.js";
+import { sendPasswordReset, sendVerificationEmail } from "./authEmails.js";
 
 const OPTS = { region: "us-central1" } as const;
 
@@ -143,4 +144,26 @@ export const membershipSendEmail = onDocumentCreated(
   async (event) => {
     await deliverEmail(membershipDb(), event.params.id, sendSes);
   },
+);
+
+/**
+ * Sign-in emails (see authEmails.ts). These make the link with Firebase Auth
+ * and queue the email; membershipSendEmail sends it through SES as the
+ * vmsna-mailer account, which has no Auth access of its own.
+ */
+const queueMail = async (m: { to: string; subject: string; html: string }) => {
+  await queueRenderedEmail(membershipDb(), m);
+  return true;
+};
+
+export const membershipSendVerification = onCall(OPTS, (request) =>
+  run("membershipSendVerification", () =>
+    sendVerificationEmail(membershipDb(), admin.auth(), queueMail, caller(request), request.rawRequest?.headers?.origin, new Date()),
+  ),
+);
+
+export const membershipSendPasswordReset = onCall(OPTS, (request) =>
+  run("membershipSendPasswordReset", () =>
+    sendPasswordReset(membershipDb(), admin.auth(), queueMail, request.data ?? {}, request.rawRequest?.headers?.origin, new Date()),
+  ),
 );

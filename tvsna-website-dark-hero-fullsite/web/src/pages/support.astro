@@ -25,7 +25,7 @@ type Field =
 
 interface Topic {
   slug: string;
-  type: 'Education' | 'Medical' | 'Employment' | 'Other Services';
+  type: 'Emergency' | 'Education' | 'Medical' | 'Employment' | 'Other Services';
   title: string;
   blurb: string;
   accent: string;
@@ -35,6 +35,25 @@ interface Topic {
 }
 
 const topics: Topic[] = [
+  {
+    slug: 'emergency',
+    type: 'Emergency',
+    title: 'Emergency',
+    blurb: 'Urgent help needed now: goes straight to the executives',
+    accent: '#b3261e',
+    icon: '<path d="M12 3.5 2.5 20h19Z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+    intro: 'For a crisis that cannot wait: a death, a hospital admission, an accident, someone stranded. If anyone is in danger right now, call 911 (US and Canada) first.',
+    fields: [
+      { kind: 'text', name: 'callback', label: 'Best phone number to reach you', required: true, placeholder: 'e.g. 555-123-4567' },
+      {
+        kind: 'textarea',
+        name: 'details',
+        label: 'What has happened, and where?',
+        required: true,
+        placeholder: 'Who needs help, the city or hospital, and what would help most right now.',
+      },
+    ],
+  },
   {
     slug: 'education',
     type: 'Education',

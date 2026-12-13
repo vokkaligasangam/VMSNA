@@ -10,7 +10,7 @@ const isCurrent = (href: string) =>
 <header class="hdr">
   <div class="container hdr__inner">
     <a href="/" class="hdr__brand" aria-label="VMSNA home">
-      <Logo size={38} />
+      <Logo size={60} />
     </a>
 
     <!-- Desktop navigation -->
@@ -28,7 +28,7 @@ const isCurrent = (href: string) =>
       </ul>
       <div class="hdr__actions">
         <span data-gate="guest rejected unknown">
-          <a class="hdr__login" href="/login/">Member log in</a>
+          <a class="btn btn--sm hdr__signin" href="/login/">Member log in</a>
         </span>
         <span data-gate="guest rejected unknown">
           <a class="btn btn--primary btn--sm" href="/join/">Join VMSNA</a>
@@ -116,7 +116,7 @@ const isCurrent = (href: string) =>
     align-items: center;
     justify-content: space-between;
     gap: var(--s-5);
-    min-height: 68px;
+    min-height: 76px;
   }
 
   .hdr__brand {
@@ -178,6 +178,19 @@ const isCurrent = (href: string) =>
     text-decoration: underline;
   }
 
+  /* Members use this most, so it is a box with a fill, not a plain link. */
+  .hdr__signin {
+    background: var(--sandal);
+    border-color: var(--terra);
+    color: var(--terra-dark);
+    font-weight: 600;
+  }
+
+  .hdr__signin:hover {
+    background: var(--terra);
+    color: #fff;
+  }
+
   /* Mobile */
 
   .hdr__mobile summary {
@@ -236,6 +249,12 @@ const isCurrent = (href: string) =>
     border-bottom: 1px solid var(--line);
     padding: var(--s-4) var(--s-5) var(--s-6);
     box-shadow: 0 18px 30px -22px rgb(31 23 16 / 45%);
+    /* The header is sticky, so the page scrolling cannot reveal the drawer's
+       end: the drawer scrolls inside itself, capped to the visible screen. */
+    max-height: calc(100vh - 77px);
+    max-height: calc(100dvh - 77px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .drawer ul {

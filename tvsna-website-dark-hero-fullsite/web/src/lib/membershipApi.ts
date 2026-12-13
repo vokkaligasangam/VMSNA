@@ -7,13 +7,31 @@
 */
 
 async function call<T>(name: string, payload: unknown = {}): Promise<T> {
-  const [{ functions }, { httpsCallable }] = await Promise.all([
+  const [{ functions, auth }, { httpsCallable }] = await Promise.all([
     import('./firebase'),
     import('firebase/functions'),
   ]);
-  const result = await httpsCallable(functions(), name)(payload);
-  return result.data as T;
+  try {
+    return (await httpsCallable(functions(), name)(payload)).data as T;
+  } catch (error) {
+    // Opening the verification link verifies the account, but the sign-in
+    // token this tab holds still says "not verified" until it is refreshed,
+    // and the server goes by the token. Refresh it once and try again.
+    const user = auth().currentUser;
+    const stale =
+      (error as { code?: string })?.code === 'functions/failed-precondition' &&
+      /verify your email/i.test((error as Error)?.message ?? '');
+    if (!stale || !user) throw error;
+    await user.reload();
+    if (!user.emailVerified) throw error;
+    await user.getIdToken(true);
+    return (await httpsCallable(functions(), name)(payload)).data as T;
+  }
 }
+
+/** Sign-in emails, sent by VMSNA from vmsna.org rather than by Firebase. */
+export const sendVerification = () => call<{ sent: true }>('membershipSendVerification');
+export const sendPasswordReset = (email: string) => call<{ sent: true }>('membershipSendPasswordReset', { email });
 
 export type TierId = 'annual' | 'life';
 export type AppStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'withdrawn' | 'carried_forward';
@@ -113,7 +131,8 @@ export const withdrawApplication = () => call<{ applicationId: string }>('member
 export const renew = (consents: Consents) =>
   call<{ applicationId: string; tier: TierId; year: number }>('membershipRenew', { consents });
 export const claimPartnerSeat = () => call<{ householdId: string }>('membershipClaimPartnerSeat');
-export const startCheckout = (currency: 'usd' | 'cad') => call<{ url: string; sessionId: string }>('membershipCheckout', { currency });
+export const startCheckout = (currency: 'usd' | 'cad', tier?: TierId) =>
+  call<{ url: string; sessionId: string }>('membershipCheckout', tier ? { currency, tier } : { currency });
 
 // --- committee ---
 

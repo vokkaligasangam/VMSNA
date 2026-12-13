@@ -22,8 +22,9 @@ export const notifyHelpRequest = onDocumentCreated(
     const data = event.data?.data();
     if (!data) return;
 
-    const type = String(data.requestType ?? "General");
-    const urgent = String(data.urgency ?? "").toLowerCase() === "immediate";
+    const emergency = data.emergency === "Yes";
+    const type = emergency ? "Emergency" : String(data.requestType ?? "General");
+    const urgent = emergency || String(data.urgency ?? "").toLowerCase() === "immediate";
 
     // Everything the form collected, minus the bookkeeping fields.
     const rows = Object.entries(data)
@@ -36,7 +37,9 @@ export const notifyHelpRequest = onDocumentCreated(
     const ok = await sendSes({
       to: ADMIN_INBOX,
       replyTo: typeof data.email === "string" ? data.email : undefined,
-      subject: `${urgent ? "[Immediate] " : ""}${type} assistance request — VMSNA`,
+      subject: emergency
+        ? `[EMERGENCY] Help needed now — call ${String(data.callback ?? data.phone ?? "the requester")} — VMSNA`
+        : `${urgent ? "[Immediate] " : ""}${type} assistance request — VMSNA`,
       html: layout(
         `${type} assistance request`,
         `<p style="font-size:15px;line-height:1.6">Someone has asked VMSNA for help. Reply to this email to reach them directly.</p>

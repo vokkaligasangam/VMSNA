@@ -108,7 +108,7 @@ const CHECKOUT_LOCK_MS = 60_000;
  * the new one, so nobody pays in November for a membership that ends weeks
  * later, and nobody has to be approved twice.
  */
-async function payable(db: Db, caller: Caller, now: Date): Promise<Payable> {
+async function payable(db: Db, caller: Caller, now: Date, wanted: Tier | null = null): Promise<Payable> {
   const year = membershipYear(now);
   return db.runTransaction(async (tx) => {
     const account = await tx.get(db.collection("accounts").doc(caller.uid));
@@ -158,6 +158,23 @@ async function payable(db: Db, caller: Caller, now: Date): Promise<Payable> {
     }
     if (!isTier(tier)) throw new MembershipError("failed-precondition", "Your application has no membership type. Please contact us.");
 
+    // At payment a member may move up to Life, or back to the type the
+    // committee approved, but never to any other type. The application's
+    // tier changes in this same transaction, so the webhook's check that the
+    // paid tier matches the application still holds.
+    const approvedTier: Tier = (app.exists && isTier(app.get("approvedTier")) ? app.get("approvedTier") : tier) as Tier;
+    let switched = false;
+    if (wanted && wanted !== tier) {
+      if (wanted !== "life" && wanted !== approvedTier) {
+        throw new MembershipError(
+          "failed-precondition",
+          `Your application was approved for ${TIERS[approvedTier].label} membership. Please contact us to change it.`,
+        );
+      }
+      tier = wanted;
+      switched = true;
+    }
+
     const ids = [membershipId(householdId, tier, year), `${householdId}_life`];
     const existing = await tx.getAll(...[...new Set(ids)].map((id) => db.collection("memberships").doc(id)));
     if (existing.some((m) => m.exists && isAccess(m.get("state")))) {
@@ -176,8 +193,12 @@ async function payable(db: Db, caller: Caller, now: Date): Promise<Payable> {
     const lockId = randomUUID();
     const lock = { checkoutLockUntil: Timestamp.fromMillis(Date.now() + CHECKOUT_LOCK_MS), checkoutLockId: lockId };
 
+    const tierChange = switched ? { tier, approvedTier, updatedAt: FieldValue.serverTimestamp() } : {};
+    if (switched) {
+      logActivity(db, tx, { type: "application.tier_changed", householdId, actor: caller.uid, data: { year, to: tier, approvedTier } });
+    }
     if (!carry) {
-      tx.update(appRef, lock);
+      tx.update(appRef, { ...lock, ...tierChange });
     } else {
       const stamp = FieldValue.serverTimestamp();
       const record = {
@@ -195,6 +216,7 @@ async function payable(db: Db, caller: Caller, now: Date): Promise<Payable> {
         decidedBy: prev.get("decidedBy") ?? null,
         carriedFrom: prev.id,
         updatedAt: stamp,
+        ...(switched ? { approvedTier } : {}),
       };
       if (app.exists) tx.update(appRef, record);
       else tx.create(appRef, { ...record, createdAt: stamp });
@@ -269,16 +291,20 @@ export async function createCheckout(
   db: Db,
   stripe: StripeLike,
   caller: Caller,
-  input: { currency?: unknown },
+  input: { currency?: unknown; tier?: unknown },
   now: Date,
 ): Promise<{ url: string; sessionId: string }> {
   requireVerified(caller);
+  const wanted = input?.tier === undefined || input?.tier === null || input?.tier === "" ? null : String(input.tier);
+  if (wanted !== null && !isTier(wanted)) {
+    throw new MembershipError("invalid-argument", "Please choose Annual or Life membership.");
+  }
   const currency = String(input?.currency ?? "usd").toLowerCase();
   if (!isCurrency(currency)) {
     throw new MembershipError("invalid-argument", `Dues can be paid in ${CURRENCIES.map((c) => c.toUpperCase()).join(" or ")}.`);
   }
 
-  const p = await payable(db, caller, now);
+  const p = await payable(db, caller, now, wanted);
   try {
     return await openCheckout(db, stripe, caller, p, currency as Currency);
   } catch (error) {

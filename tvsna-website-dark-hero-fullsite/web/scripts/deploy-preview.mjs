@@ -49,7 +49,10 @@ function run(cmd, args, opts = {}) {
 rmSync(outDir, { recursive: true, force: true });
 run('npx', ['astro', 'build'], {
   cwd: webDir,
-  env: { ...process.env, PUBLIC_DEPLOY_ENV: 'preview' },
+  // Beta asks migrated members to pay before the member area opens (beta
+  // test D-4). Only this preview build: the server's ENFORCE_MEMBERSHIP_PAYMENT
+  // is shared with vmsna.org and stays off until launch.
+  env: { ...process.env, PUBLIC_DEPLOY_ENV: 'preview', PUBLIC_ENFORCE_MEMBERSHIP_PAYMENT: 'true' },
 });
 
 // 2. Refuse to deploy unless the noindex tag really made it into the build.
