@@ -154,9 +154,12 @@ import { tiers } from '../../config/membership';
   );
 
   onAuth((s) => {
-    if (!s.ready || !s.member) return;
-    if (!document.querySelector('.tier--chosen')) markChosen(s.member.data.tier);
-    const active = !needsActivation(s.member.data);
+    if (!s.ready || !s.user) return;
+    if (s.member && !document.querySelector('.tier--chosen')) markChosen(s.member.data.tier);
+    // Paid in the new system shows as the memberUntil claim, which authStore
+    // already turns into state "member"; the old record alone would still
+    // say "needs activation" and offer a second payment.
+    const active = s.state === 'member' || (!!s.member && !needsActivation(s.member.data));
     const already = document.getElementById('already');
     const chooser = document.getElementById('chooser');
     if (already) already.hidden = !active;
