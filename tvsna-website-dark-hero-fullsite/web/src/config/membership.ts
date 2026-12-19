@@ -52,7 +52,7 @@ export const tiers: Tier[] = [
       'Mentorship network',
       'Member event rates',
       'Vote at the General Body Meeting',
-      'Youth programmes and scholarship eligibility for children',
+      'Youth programs and scholarship eligibility for children',
     ],
     popular: true,
   },
@@ -64,7 +64,7 @@ export const tiers: Tier[] = [
     blurb: 'Pay once. Belong for life, as a couple.',
     who: 'A couple, permanently.',
     term: 'One-time payment. Never renews.',
-    includes: ['Everything in Annual, permanently', 'Covers both of you', 'Recognised as a founding supporter'],
+    includes: ['Everything in Annual, permanently', 'Covers both of you', 'Recognized as a founding supporter'],
   },
 ];
 
@@ -100,7 +100,7 @@ export const compare: { group: string; rows: CompareRow[] }[] = [
     rows: [
       { label: 'Adults covered', tiers: { annual: 'Up to 2', life: '2' } },
       { label: 'Children in the household', tiers: ALL },
-      { label: 'Youth programmes and classes', tiers: ALL },
+      { label: 'Youth programs and classes', tiers: ALL },
       { label: 'Scholarship eligibility', tiers: ALL },
     ],
   },
@@ -108,7 +108,7 @@ export const compare: { group: string; rows: CompareRow[] }[] = [
     group: 'Term',
     rows: [
       { label: 'Renewal', tiers: { annual: 'Yearly', life: 'Never' } },
-      { label: 'Recognised as a founding supporter', tiers: { life: true } },
+      { label: 'Recognized as a founding supporter', tiers: { life: true } },
     ],
   },
 ];
@@ -136,7 +136,7 @@ export const benefits = [
   },
   {
     icon: 'youth',
-    title: 'Scholarships and youth programmes',
+    title: 'Scholarships and youth programs',
     body: 'Language classes, arts, and scholarships for the children of member families.',
   },
   {

@@ -10,7 +10,7 @@ featured: true
 ---
 
 Our first national convention brought families together from every chapter for
-three days of keynotes, cultural programmes, youth activities, community
+three days of keynotes, cultural programs, youth activities, community
 initiatives and food.
 
 > Replace this paragraph with the real recap, attendance figures and a link to

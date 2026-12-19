@@ -73,7 +73,7 @@ const fmt = (d: Date) => formatDate(d, 'short');
         <div>
           <h2 class="pillar__h">Culture, taught</h2>
           <p>
-            Language classes, arts and youth programmes so that children growing
+            Language classes, arts and youth programs so that children growing
             up here know where their family comes from.
           </p>
         </div>
@@ -148,7 +148,7 @@ const fmt = (d: Date) => formatDate(d, 'short');
         <ul class="harvest__list">
           <li><strong>Ellu-bella.</strong> Sesame, jaggery and coconut shared from house to house.</li>
           <li><strong>The cattle's day.</strong> Bullocks washed, horns painted and garlanded, in thanks to the animals who work the land.</li>
-          <li><strong>Sugarcane and the new crop.</strong> The first of the harvest cooked and shared with neighbours.</li>
+          <li><strong>Sugarcane and the new crop.</strong> The first of the harvest cooked and shared with neighbors.</li>
         </ul>
         <p class="harvest__p">
           Every chapter holds a harvest gathering. Bring the children.{' '}
@@ -288,7 +288,7 @@ const fmt = (d: Date) => formatDate(d, 'short');
         h('ul', { class: 'cards' },
           ...upcoming.map((e) =>
             h('li', { class: 'card' },
-              h('p', { class: 'kicker', text: e.cancelled ? 'Cancelled' : 'Upcoming' }),
+              h('p', { class: 'kicker', text: e.cancelled ? 'Canceled' : 'Upcoming' }),
               h('h3', { class: e.cancelled ? 'card__h card__h--cancelled' : 'card__h' },
                 h('a', { href: e.href, text: e.title }),
               ),

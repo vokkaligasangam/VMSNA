@@ -121,7 +121,7 @@ import PageHero from '../../components/layout/PageHero.astro';
     if (d.status === 'cancelled') {
       notice.hidden = false;
       notice.classList.add('notice--cancelled');
-      notice.textContent = 'This event has been cancelled.';
+      notice.textContent = 'This event has been canceled.';
     } else if (d.status === 'draft') {
       notice.hidden = false;
       notice.textContent = 'Draft preview. Only administrators can see this page until the event is published.';

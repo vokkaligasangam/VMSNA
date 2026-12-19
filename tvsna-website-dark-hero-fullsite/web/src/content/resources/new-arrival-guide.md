@@ -1,7 +1,7 @@
 ---
 title: "Arriving in North America"
 category: "Starting out in North America"
-summary: "Practical notes from members who have done it: schools, credit history, driving licences, and who to ask in each chapter."
+summary: "Practical notes from members who have done it: schools, credit history, driving licenses, and who to ask in each chapter."
 visibility: members
 updated: 2026-09-01
 order: 3

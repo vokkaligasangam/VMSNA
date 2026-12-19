@@ -165,7 +165,7 @@ const { upcoming, past } = partition(staticEvents);
         when(e),
         h('div', {},
           h('h3', {},
-            e.cancelled ? h('span', { class: 'badge', text: 'Cancelled' }) : null,
+            e.cancelled ? h('span', { class: 'badge', text: 'Canceled' }) : null,
             h('a', { href: e.href, text: e.title }),
           ),
           h('p', { class: 'row__summary', text: e.summary }),

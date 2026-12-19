@@ -301,7 +301,7 @@ const editable = [
     const name = getAuthState().user?.email ?? 'your account';
     if (!confirm(`Permanently delete ${name}?\n\nThis removes your membership record, your directory entry and your login. It cannot be undone.`)) return;
     if (prompt('Type DELETE to confirm.') !== 'DELETE') {
-      say('[data-delete-status]', 'info', 'Deletion cancelled.');
+      say('[data-delete-status]', 'info', 'Deletion canceled.');
       return;
     }
     say('[data-delete-status]', 'info', 'Deleting your account…');
@@ -628,7 +628,7 @@ const editable = [
     if (s.user && s.verified && !v2Loaded) {
       if (params.get('paid') === '1') await confirmPayment();
       else {
-        if (params.get('cancelled') === '1') v2Say('info', 'Payment cancelled. Nothing was charged.');
+        if (params.get('cancelled') === '1') v2Say('info', 'Payment canceled. Nothing was charged.');
         if (params.get('welcome') === '1') v2Say('success', 'Welcome. Your membership is active and the member pages are open.');
         if (params.get('joined') === '1') v2Say('success', 'You have joined the household membership.');
         await renderV2();
