@@ -34,6 +34,7 @@ import {
   markDonationRefund,
   formatAmount,
 } from "./donations.js";
+import { routeMembershipStripeEvent } from "../membership/payments.js";
 
 function ts(seconds?: number | null): admin.firestore.Timestamp | null {
   return seconds ? admin.firestore.Timestamp.fromMillis(seconds * 1000) : null;
@@ -170,6 +171,12 @@ async function recordLifePayment(
 }
 
 async function handle(event: Stripe.Event): Promise<void> {
+  // Dues paid through the rebuilt membership system carry
+  // metadata.system = "membership-v2" and are handled there, before the
+  // legacy branch below can mistake a one-time dues payment for a Life
+  // purchase in the old database.
+  if (await routeMembershipStripeEvent(event)) return;
+
   switch (event.type) {
     case "checkout.session.async_payment_succeeded":
     case "checkout.session.async_payment_failed": {

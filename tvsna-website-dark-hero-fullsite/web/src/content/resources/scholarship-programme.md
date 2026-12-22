@@ -1,5 +1,5 @@
 ---
-title: "Scholarship programme"
+title: "Scholarship program"
 category: "Scholarships"
 summary: "How the VMSNA scholarship works, who is eligible, what the committee looks for, and when applications open."
 visibility: members

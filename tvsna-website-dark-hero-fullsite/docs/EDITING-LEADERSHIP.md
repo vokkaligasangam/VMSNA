@@ -14,7 +14,7 @@ person's page is worse than a blank one.
 | Section | People |
 | --- | --- |
 | Executive board | President, Vice President, Secretary, Treasurer, three Members at Large |
-| Directors | IT Director, Communication Director |
+| Directors | IT Director, Communications Director |
 | Advisory committee | Seven members |
 
 Until someone has a short bio, their card is **not** a link and no profile page

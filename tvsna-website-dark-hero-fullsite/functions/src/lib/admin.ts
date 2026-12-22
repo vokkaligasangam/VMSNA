@@ -7,20 +7,8 @@ import * as logger from "firebase-functions/logger";
  * this list is deleted rather than maintained in two places.
  */
 export const ADMIN_EMAILS = [
-  "vikramkanagaraj@gmail.com",
   "vokkaligasangam@gmail.com",
-  "sureshgowder@gmail.com",
-  "deeppak.kambarayar@gmail.com",
-  "krishnakumarmuthian@gmail.com",
-  "muru100@gmail.com",
-  "vanithavijay@gmail.com",
   "raghuraja@gmail.com",
-  "jegan.thiru@gmail.com",
-  "skparamasivam@gmail.com",
-  "drnandeesh@hotmail.com",
-  "poornisaran@gmail.com",
-  "sivasrees@gmail.com",
-  "thirumudi@gmail.com",
 ];
 
 export function requireAdmin(request: CallableRequest): void {

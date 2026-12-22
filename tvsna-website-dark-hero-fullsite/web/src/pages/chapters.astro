@@ -34,11 +34,6 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
               <ul class="regions">
                 {c.data.regions.map((r) => <li>{r}</li>)}
               </ul>
-              {c.data.contactRole && (
-                <p class="chapter__contact">
-                  <a href={`mailto:${c.data.contactRole}`}>{c.data.contactRole}</a>
-                </p>
-              )}
             </li>
           ))
         }
@@ -114,11 +109,6 @@ const flag = { US: 'United States', CA: 'Canada', IN: 'India', Multiple: 'Multip
     border-radius: 999px;
     padding: 3px var(--s-3);
     color: var(--text-body);
-  }
-
-  .chapter__contact {
-    margin-top: var(--s-4);
-    font-size: var(--t-sm);
   }
 
   .note {

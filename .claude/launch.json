@@ -12,6 +12,18 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "preview", "--prefix", "tvsna-website-dark-hero-fullsite/web", "--", "--port", "4330"],
       "port": 4330
+    },
+    {
+      "name": "vmsna-emulators",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); npm --prefix tvsna-website-dark-hero-fullsite/functions run build; firebase emulators:start --only auth,firestore,functions --project demo-vmsna --config tvsna-website-dark-hero-fullsite/firebase.json"],
+      "port": 4000
+    },
+    {
+      "name": "vmsna-web-emulated",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set PUBLIC_USE_EMULATORS=true&& npm run dev --prefix tvsna-website-dark-hero-fullsite/web -- --port 4322"],
+      "port": 4322
     }
   ]
 }

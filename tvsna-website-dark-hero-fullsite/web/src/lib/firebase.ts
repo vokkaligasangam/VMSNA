@@ -7,14 +7,30 @@
   which is how the old site ended up with the same object in nine files.
 */
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getFirestore, type Firestore } from 'firebase/firestore';
-import { getAuth, type Auth } from 'firebase/auth';
-import { getFunctions, type Functions } from 'firebase/functions';
+import { getFirestore, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
+import { getAuth, connectAuthEmulator, type Auth } from 'firebase/auth';
+import { getFunctions, connectFunctionsEmulator, type Functions } from 'firebase/functions';
+
+/*
+  Local development against the Firebase emulators (Auth, Firestore,
+  Functions), never the live project. Off unless PUBLIC_USE_EMULATORS=true at
+  build time, and the production build never sets it. The emulators then run
+  as the demo project "demo-vmsna", which by design cannot reach the cloud.
+*/
+const USE_EMULATORS = import.meta.env.PUBLIC_USE_EMULATORS === 'true';
+const EMULATOR_HOST = '127.0.0.1';
+const wired = new Set<string>();
+
+function once(key: string, connect: () => void): void {
+  if (!USE_EMULATORS || wired.has(key)) return;
+  wired.add(key);
+  connect();
+}
 
 const config = {
   apiKey: 'AIzaSyBtPNMDkpYpWDumVd5srmQR0RSJF9azdBA',
   authDomain: 'vmsna-e9bd0.firebaseapp.com',
-  projectId: 'vmsna-e9bd0',
+  projectId: USE_EMULATORS ? 'demo-vmsna' : 'vmsna-e9bd0',
   storageBucket: 'vmsna-e9bd0.firebasestorage.app',
   messagingSenderId: '863778654324',
   appId: '1:863778654324:web:0be4038e6383505f86a921',
@@ -57,13 +73,29 @@ export function app(): FirebaseApp {
 }
 
 export function db(): Firestore {
-  return getFirestore(app());
+  const instance = getFirestore(app());
+  once('firestore', () => connectFirestoreEmulator(instance, EMULATOR_HOST, 8080));
+  return instance;
+}
+
+/**
+ * The rebuilt membership system's own database. Read-only from the browser:
+ * every change goes through a membership* Cloud Function.
+ */
+export function membershipDb(): Firestore {
+  const instance = getFirestore(app(), 'membership');
+  once('firestore:membership', () => connectFirestoreEmulator(instance, EMULATOR_HOST, 8080));
+  return instance;
 }
 
 export function auth(): Auth {
-  return getAuth(app());
+  const instance = getAuth(app());
+  once('auth', () => connectAuthEmulator(instance, `http://${EMULATOR_HOST}:9099`, { disableWarnings: true }));
+  return instance;
 }
 
 export function functions(): Functions {
-  return getFunctions(app(), 'us-central1');
+  const instance = getFunctions(app(), 'us-central1');
+  once('functions', () => connectFunctionsEmulator(instance, EMULATOR_HOST, 5001));
+  return instance;
 }

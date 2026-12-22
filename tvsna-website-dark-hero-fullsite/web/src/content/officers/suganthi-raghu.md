@@ -1,6 +1,7 @@
 ---
 tier: advisor
-role: "Executive Advisory Committee"
-order: 4
-name: "Suganthi Raghu"
+role: "Advisory Board"
+order: 2
+name: "Suganthi Jayabalan"
+photo: "/images/leadership/suganthi-raghu.jpg"
 ---

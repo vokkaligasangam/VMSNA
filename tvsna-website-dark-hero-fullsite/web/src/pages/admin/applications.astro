@@ -1,0 +1,421 @@
+---
+/*
+  The committee's review queue for the rebuilt membership system.
+
+  Everything here is a call to an audited Cloud Function (membershipDecide,
+  membershipGrantComplimentary, membershipImportInvites), which records who
+  did it. The page itself authorises nothing: the functions re-check staff
+  access on every call.
+*/
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const tabs = [
+  { id: 'submitted', label: 'Waiting for review' },
+  { id: 'approved', label: 'Approved' },
+  { id: 'rejected', label: 'Not approved' },
+  { id: 'withdrawn', label: 'Withdrawn' },
+  { id: 'draft', label: 'Not sent yet' },
+];
+---
+
+<AdminLayout
+  title="Applications"
+  lead="The new membership system. Approving lets the applicant pay; their membership starts when the payment arrives. Legacy members invited from the old system, and members renewing, are approved automatically and appear under Approved."
+>
+  <nav class="tabs" aria-label="Application status">
+    {tabs.map((t, i) => <button type="button" class="tab" data-tab={t.id} aria-pressed={i === 0 ? 'true' : 'false'}>{t.label}</button>)}
+  </nav>
+
+  <p class="status" data-list-status hidden role="status"></p>
+  <div id="list" class="list"></div>
+
+  <details class="tools">
+    <summary>Invite members approved in the old system</summary>
+    <p class="tools__note">
+      Creates an invitation for every approved application in the old database,
+      keyed to its email address. When that person signs in with the same email,
+      the form is filled in from their old record and their application is
+      approved without a second review. Safe to run again; invitations already
+      used are left alone.
+    </p>
+    <p class="tools__actions">
+      <button class="btn btn--ghost btn--sm" type="button" data-import="dry">Count first (changes nothing)</button>
+      <button class="btn btn--primary btn--sm" type="button" data-import="run">Create invitations</button>
+    </p>
+    <pre class="tools__out" data-import-out hidden></pre>
+  </details>
+
+  <details class="tools">
+    <summary>Grant a complimentary membership</summary>
+    <form class="tools__form" data-comp>
+      <div class="field">
+        <label for="comp-household">Household ID</label>
+        <input id="comp-household" name="householdId" required />
+        <span class="field__hint">Shown on each application below.</span>
+      </div>
+      <div class="field">
+        <label for="comp-tier">Membership</label>
+        <select id="comp-tier" name="tier">
+          <option value="annual">Annual</option>
+          <option value="life">Life</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="comp-reason">Reason (recorded)</label>
+        <input id="comp-reason" name="reason" required maxlength="500" />
+      </div>
+      <button class="btn btn--primary btn--sm" type="submit">Grant</button>
+      <p class="status" data-comp-status hidden></p>
+    </form>
+  </details>
+
+  <dialog class="reject" data-reject-dialog aria-labelledby="reject-h">
+    <form method="dialog" class="reject__form">
+      <h2 id="reject-h" data-reject-title>Decline this application?</h2>
+      <div class="field">
+        <label for="reject-reason">Reason <span class="field__optional">(required, kept for the committee)</span></label>
+        <textarea id="reject-reason" rows="4" maxlength="1000" data-reject-reason></textarea>
+      </div>
+      <label class="reject__share">
+        <input type="checkbox" data-reject-share />
+        <span>Show this reason to the applicant on their account page</span>
+      </label>
+      <div class="reject__actions">
+        <button class="btn btn--danger" value="confirm">Decline</button>
+        <button class="btn btn--ghost" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</AdminLayout>
+
+<script>
+  import * as api from '../../lib/membershipApi';
+
+  // An idle function takes ~2 s to start. Wake it now, while the sign-in
+  // check runs, instead of after. The bare GET carries nothing and is refused
+  // by the callable (400); only the start-up matters.
+  if (import.meta.env.PUBLIC_USE_EMULATORS !== 'true') {
+    fetch('https://us-central1-vmsna-e9bd0.cloudfunctions.net/membershipListApplications', { mode: 'no-cors' }).catch(() => {});
+  }
+
+  const list = document.getElementById('list')!;
+  const statusBox = document.querySelector<HTMLElement>('[data-list-status]')!;
+  const dialog = document.querySelector<HTMLDialogElement>('[data-reject-dialog]')!;
+  let current = 'submitted';
+
+  function say(tone: 'success' | 'error' | 'info', message: string) {
+    statusBox.hidden = false;
+    statusBox.dataset.tone = tone;
+    statusBox.textContent = message;
+  }
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...kids);
+    return node;
+  }
+
+  function askRejection(who: string): Promise<{ reason: string; share: boolean } | null> {
+    const reason = dialog.querySelector<HTMLTextAreaElement>('[data-reject-reason]')!;
+    const share = dialog.querySelector<HTMLInputElement>('[data-reject-share]')!;
+    dialog.querySelector('[data-reject-title]')!.textContent = `Decline ${who}?`;
+    reason.value = '';
+    share.checked = false;
+    dialog.returnValue = '';
+    dialog.showModal();
+    reason.focus();
+    return new Promise((resolve) => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm' ? { reason: reason.value.trim(), share: share.checked } : null), { once: true });
+    });
+  }
+
+  function facts(a: api.AdminApplication): HTMLElement {
+    const s = a.snapshot;
+    const rows: [string, string][] = [
+      ['Household ID', a.householdId],
+      ['Year', String(a.year)],
+      ['Email', a.primaryEmail ?? ''],
+    ];
+    if (s) {
+      rows.push(
+        ['Phone', s.primary.phone],
+        ['Native place', s.primary.nativePlace],
+        ['Profession', s.primary.profession],
+        ['Links', s.primary.profileUrl],
+        ['Address', [s.address.line1, s.address.line2, s.address.city, s.address.region, s.address.postalCode, s.address.country].filter(Boolean).join(', ')],
+        ['Chapter', s.chapter || 'Not sure'],
+        ['Directory', s.directoryVisibility === 'limited' ? 'Limited profile' : 'Full profile'],
+      );
+      if (s.partner) {
+        rows.push(['Spouse or partner', [s.partner.name, s.partner.email, s.partner.phone].filter(Boolean).join(' · ')]);
+        if (s.partner.nativePlace) rows.push(['Partner native place', s.partner.nativePlace]);
+      }
+      if (s.children.length) rows.push(['Children', s.children.map((c) => `${c.firstName} (${c.birthYear})`).join(', ')]);
+    }
+    if (a.decidedBy) rows.push(['Decided by', `${a.decidedBy}${a.decidedAt ? `, ${api.day(a.decidedAt)}` : ''}`]);
+    if (a.reason) rows.push(['Reason', a.reason]);
+    if (a.paidAt) rows.push(['Paid', api.day(a.paidAt)]);
+    const dl = el('dl', { className: 'app__facts' });
+    for (const [k, v] of rows) if (v) dl.append(el('div', {}, el('dt', {}, k), el('dd', {}, v)));
+    return dl;
+  }
+
+  function card(a: api.AdminApplication): HTMLElement {
+    const name = a.snapshot?.primary.name || '(no name yet)';
+    const head = el('header', { className: 'app__head' }, el('h2', {}, name));
+    if (a.tier) head.append(el('span', { className: 'badge badge--tier' }, a.tier[0].toUpperCase() + a.tier.slice(1)));
+    if (a.kind && a.kind !== 'new') head.append(el('span', { className: 'badge' }, a.kind === 'legacy' ? 'Approved before' : a.kind === 'renewal' ? 'Renewal' : a.kind));
+    if (a.memberNumber) head.append(el('span', { className: 'badge badge--ok' }, `No. ${a.memberNumber}`));
+    if (a.submittedAt) head.append(el('span', { className: 'app__when' }, `Sent ${api.day(a.submittedAt)}`));
+
+    const article = el('article', { className: 'app' }, head, facts(a));
+    if (a.status === 'submitted') {
+      const approve = el('button', { type: 'button', className: 'btn btn--primary btn--sm' }, 'Approve');
+      const reject = el('button', { type: 'button', className: 'btn btn--ghost btn--sm' }, 'Decline…');
+      approve.addEventListener('click', async () => {
+        approve.disabled = reject.disabled = true;
+        try {
+          await api.decide(a.id, 'approve');
+          say('success', `${name} approved. They can pay their dues now.`);
+          article.remove();
+        } catch (error) {
+          say('error', api.readableError(error));
+          approve.disabled = reject.disabled = false;
+        }
+      });
+      reject.addEventListener('click', async () => {
+        const answer = await askRejection(name);
+        if (!answer) return;
+        if (!answer.reason) {
+          say('error', 'A reason is required to decline.');
+          return;
+        }
+        approve.disabled = reject.disabled = true;
+        try {
+          await api.decide(a.id, 'reject', answer.reason, answer.share);
+          say('success', `${name} declined.`);
+          article.remove();
+        } catch (error) {
+          say('error', api.readableError(error));
+          approve.disabled = reject.disabled = false;
+        }
+      });
+      article.append(el('p', { className: 'app__actions' }, approve, reject));
+    }
+    return article;
+  }
+
+  async function load(status: string) {
+    current = status;
+    document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.tab === status)));
+    list.replaceChildren(el('p', { className: 'muted' }, 'Loading…'));
+    statusBox.hidden = true;
+    try {
+      const { applications } = await api.listApplications(status);
+      list.replaceChildren(...(applications.length ? applications.map(card) : [el('p', { className: 'muted' }, 'Nothing here.')]));
+    } catch (error) {
+      list.replaceChildren();
+      say('error', api.readableError(error));
+    }
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => t.addEventListener('click', () => load(t.dataset.tab!)));
+
+  document.querySelectorAll<HTMLButtonElement>('[data-import]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const dry = b.dataset.import === 'dry';
+      if (!dry && !confirm('Create invitations for every approved member of the old system?')) return;
+      const out = document.querySelector<HTMLElement>('[data-import-out]')!;
+      out.hidden = false;
+      out.textContent = 'Working…';
+      try {
+        const r = await api.importInvites(dry);
+        out.textContent = Object.entries(r).map(([k, v]) => `${k}: ${v}`).join('\n');
+      } catch (error) {
+        out.textContent = api.readableError(error);
+      }
+    }),
+  );
+
+  document.querySelector<HTMLFormElement>('[data-comp]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget as HTMLFormElement;
+    const box = f.querySelector<HTMLElement>('[data-comp-status]')!;
+    box.hidden = false;
+    if (!f.reportValidity()) return;
+    const data = new FormData(f);
+    try {
+      const r = await api.grantComplimentary(String(data.get('householdId')).trim(), String(data.get('tier')) as api.TierId, String(data.get('reason')).trim());
+      box.dataset.tone = 'success';
+      box.textContent = `Granted: ${r.membershipId} (member no. ${r.memberNumber}).`;
+      f.reset();
+    } catch (error) {
+      box.dataset.tone = 'error';
+      box.textContent = api.readableError(error);
+    }
+  });
+
+  window.addEventListener('admin:ready', () => load(current), { once: true });
+</script>
+
+<style>
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    margin-bottom: var(--s-5);
+  }
+
+  .tab {
+    padding: var(--s-2) var(--s-4);
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    font: inherit;
+    font-size: var(--t-sm);
+    cursor: pointer;
+  }
+
+  .tab[aria-pressed='true'] {
+    border-color: var(--terra);
+    background: #fdf6ef;
+    color: var(--terra-dark);
+  }
+
+  .list {
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .list :global(.app) {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: var(--s-5);
+  }
+
+  .list :global(.app__head) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+    margin-bottom: var(--s-4);
+  }
+
+  .list :global(.app__head h2) {
+    font-size: var(--t-lg);
+    margin: 0;
+  }
+
+  .list :global(.badge) {
+    font-size: var(--t-xs);
+    padding: 2px var(--s-2);
+    border-radius: 999px;
+    background: var(--surface-sunk);
+    border: 1px solid var(--line);
+  }
+
+  .list :global(.badge--ok) {
+    background: #eef7ee;
+  }
+
+  .list :global(.badge--tier) {
+    background: #fdf6ef;
+  }
+
+  .list :global(.app__when),
+  .list :global(.muted) {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+  }
+
+  .list :global(.app__facts) {
+    display: grid;
+    gap: var(--s-3) var(--s-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  }
+
+  .list :global(.app__facts dt) {
+    font-size: var(--t-xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .list :global(.app__facts dd) {
+    margin: 2px 0 0;
+    font-size: var(--t-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .list :global(.app__actions) {
+    display: flex;
+    gap: var(--s-3);
+    margin-top: var(--s-4);
+  }
+
+  .tools {
+    margin-top: var(--s-6);
+    padding: var(--s-4) var(--s-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: #fff;
+  }
+
+  .tools summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .tools__note {
+    font-size: var(--t-sm);
+    color: var(--text-muted);
+    max-width: 70ch;
+    margin-top: var(--s-3);
+  }
+
+  .tools__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+  }
+
+  .tools__out {
+    font-size: var(--t-sm);
+    background: var(--surface-sunk);
+    padding: var(--s-3);
+    border-radius: var(--radius);
+  }
+
+  .tools__form {
+    display: grid;
+    gap: var(--s-3);
+    max-width: 32rem;
+    margin-top: var(--s-3);
+  }
+
+  .reject {
+    border: 0;
+    border-radius: var(--radius-lg);
+    padding: var(--s-6);
+    max-width: 34rem;
+    width: calc(100% - 2rem);
+  }
+
+  .reject::backdrop {
+    background: rgb(31 23 16 / 45%);
+  }
+
+  .reject__share {
+    display: flex;
+    gap: var(--s-2);
+    font-size: var(--t-sm);
+    margin-top: var(--s-3);
+  }
+
+  .reject__actions {
+    display: flex;
+    gap: var(--s-3);
+    margin-top: var(--s-5);
+  }
+</style>

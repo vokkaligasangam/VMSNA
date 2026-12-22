@@ -2,5 +2,6 @@
 tier: executive
 role: "Vice President"
 order: 2
-name: "Thamarai Selvan"
+name: "Thamaraiselvan Nataraj"
+photo: "/images/leadership/thamarai-selvan.jpg"
 ---

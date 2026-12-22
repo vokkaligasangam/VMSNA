@@ -105,13 +105,13 @@ export function receiptEmail(r: ReceiptInput): { subject: string; html: string }
     p(greeting),
     p(
       `Thank you for your ${r.recurring ? "monthly gift" : "gift"} of <strong>${escapeHtml(amount)}</strong> to ` +
-        "VMSNA. It funds scholarships, the chapters' youth and language programmes, and support for families in our community.",
+        "VMSNA. It funds scholarships, the chapters' youth and language programs, and support for families in our community.",
     ),
     detailTable(rows),
     p("<strong>No goods or services were provided in exchange for this contribution.</strong>"),
     ein
       ? p(
-          `${escapeHtml(ORG_LEGAL_NAME())} is a tax-exempt organisation under section 501(c)(3) of the US Internal Revenue Code. ` +
+          `${escapeHtml(ORG_LEGAL_NAME())} is a tax-exempt organization under section 501(c)(3) of the US Internal Revenue Code. ` +
             "Contributions are tax-deductible for US taxpayers to the extent allowed by law. Please keep this email as your receipt.",
         )
       : p("Please keep this email as your receipt."),

@@ -57,7 +57,7 @@ const LABELS: Record<string, string> = {
   grace: 'Ended — access continues for a short period',
   past_due: 'Payment failed — retrying',
   expired: 'Lapsed',
-  canceled: 'Cancelled',
+  canceled: 'Canceled',
   none: 'Not yet set up',
 };
 

@@ -109,6 +109,7 @@ import PageLayout from '../layouts/PageLayout.astro';
   const list = document.getElementById('entries');
   let filter: 'all' | 'offer' | 'request' = 'all';
   let entries: { id: string; data: Record<string, any> }[] = [];
+  let loaded = false;
 
   function say(selector: string, tone: 'success' | 'error' | 'info', message: string) {
     const box = document.querySelector<HTMLElement>(selector);
@@ -173,7 +174,8 @@ import PageLayout from '../layouts/PageLayout.astro';
   }
 
   function render() {
-    if (!list) return;
+    // Until the board has loaded, an empty list would read as "no posts".
+    if (!list || !loaded) return;
     const uid = getAuthState().user?.uid;
     const visible = entries.filter((e) => filter === 'all' || e.data.kind === filter);
     list.replaceChildren();
@@ -198,10 +200,20 @@ import PageLayout from '../layouts/PageLayout.astro';
         import('../lib/firebase'),
         import('firebase/firestore'),
       ]);
-      const snap = await fs.getDocs(
-        fs.query(fs.collection(db(), 'mentorship'), fs.orderBy('createdAt', 'desc')),
-      );
+      const read = () => fs.getDocs(fs.query(fs.collection(db(), 'mentorship'), fs.orderBy('createdAt', 'desc')));
+      let snap;
+      try {
+        snap = await read();
+      } catch (error) {
+        // The rules read membership from the sign-in token. A token issued
+        // before the membership was granted lacks it until it is refreshed,
+        // which Firebase otherwise does only hourly: refresh once and retry.
+        if ((error as { code?: string })?.code !== 'permission-denied') throw error;
+        await getAuthState().user?.getIdToken(true);
+        snap = await read();
+      }
       entries = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+      loaded = true;
       document.querySelector<HTMLElement>('[data-board-status]')!.hidden = true;
       render();
     } catch (error) {

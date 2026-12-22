@@ -25,7 +25,7 @@ type Field =
 
 interface Topic {
   slug: string;
-  type: 'Education' | 'Medical' | 'Employment' | 'Other Services';
+  type: 'Emergency' | 'Education' | 'Medical' | 'Employment' | 'Other Services';
   title: string;
   blurb: string;
   accent: string;
@@ -36,6 +36,25 @@ interface Topic {
 
 const topics: Topic[] = [
   {
+    slug: 'emergency',
+    type: 'Emergency',
+    title: 'Emergency',
+    blurb: 'Urgent help needed now: goes straight to the executives',
+    accent: '#b3261e',
+    icon: '<path d="M12 3.5 2.5 20h19Z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+    intro: 'For a crisis that cannot wait: a death, a hospital admission, an accident, someone stranded. If anyone is in danger right now, call 911 (US and Canada) first.',
+    fields: [
+      { kind: 'text', name: 'callback', label: 'Best phone number to reach you', required: true, placeholder: 'e.g. 555-123-4567' },
+      {
+        kind: 'textarea',
+        name: 'details',
+        label: 'What has happened, and where?',
+        required: true,
+        placeholder: 'Who needs help, the city or hospital, and what would help most right now.',
+      },
+    ],
+  },
+  {
     slug: 'education',
     type: 'Education',
     title: 'Education',
@@ -44,7 +63,7 @@ const topics: Topic[] = [
     icon: '<path d="M12 4 2.5 8.5 12 13l9.5-4.5Z"/><path d="M6.5 10.5V15c1.6 1.6 3.5 2.4 5.5 2.4s3.9-.8 5.5-2.4v-4.5"/><path d="M21.5 8.5v5"/>',
     intro: 'For students in member families — school, college, or exams.',
     fields: [
-      { kind: 'text', name: 'program', label: 'Programme or grade', required: true, placeholder: 'e.g. Grade 11, B.Sc. Nursing, MCAT prep' },
+      { kind: 'text', name: 'program', label: 'Program or grade', required: true, placeholder: 'e.g. Grade 11, B.Sc. Nursing, MCAT prep' },
       {
         kind: 'textarea',
         name: 'statement',
@@ -110,7 +129,7 @@ const topics: Topic[] = [
     slug: 'other',
     type: 'Other Services',
     title: 'Something else',
-    blurb: 'Legal, tax, counselling, bereavement',
+    blurb: 'Legal, tax, counseling, bereavement',
     accent: 'var(--ragi)',
     icon: '<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
     intro: 'Anything that does not fit the other topics. If you are not sure, choose this.',
@@ -120,8 +139,8 @@ const topics: Topic[] = [
         name: 'service',
         label: 'What kind of help?',
         required: true,
-        placeholder: 'Legal, tax, counselling, other',
-        suggestions: ['Legal', 'Tax', 'Counselling', 'Bereavement', 'Immigration'],
+        placeholder: 'Legal, tax, counseling, other',
+        suggestions: ['Legal', 'Tax', 'Counseling', 'Bereavement', 'Immigration'],
       },
       { kind: 'textarea', name: 'details', label: 'Details', required: true, placeholder: 'Tell us as much or as little as you are comfortable with.' },
     ],

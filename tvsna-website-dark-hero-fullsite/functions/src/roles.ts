@@ -36,7 +36,24 @@ export const syncRoleClaims = onDocumentWritten(
     };
 
     try {
-      await admin.auth().setCustomUserClaims(uid, claims.admin || claims.superAdmin ? claims : {});
+      // Merge, never replace: the same claims object carries memberUntil
+      // (membership/access.ts), and replacing it would end a paid member's
+      // access whenever their role changed. Read back until it holds, since a
+      // membership write between our read and our write would undo this one.
+      const grant = claims.admin || claims.superAdmin;
+      for (let attempt = 0; ; attempt++) {
+        const current = (await admin.auth().getUser(uid)).customClaims ?? {};
+        const holds = grant
+          ? current.admin === claims.admin && current.superAdmin === claims.superAdmin
+          : !("admin" in current) && !("superAdmin" in current);
+        if (holds) break;
+        if (attempt === 3) throw new Error(`Role claims for ${uid} did not hold after ${attempt} writes`);
+        const next: Record<string, unknown> = { ...current };
+        delete next.admin;
+        delete next.superAdmin;
+        if (grant) Object.assign(next, claims);
+        await admin.auth().setCustomUserClaims(uid, next);
+      }
       // The client watches this to know when to force a token refresh; claims
       // otherwise take up to an hour to reach an existing session.
       await admin

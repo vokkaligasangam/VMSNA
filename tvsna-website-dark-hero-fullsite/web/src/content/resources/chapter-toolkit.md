@@ -1,7 +1,7 @@
 ---
 title: "Running a chapter event"
 category: "Chapter toolkit"
-summary: "Checklists, budget templates and the insurance position for chapter leads organising a gathering."
+summary: "Checklists, budget templates and the insurance position for chapter leads organizing a gathering."
 visibility: members
 updated: 2026-09-01
 order: 6

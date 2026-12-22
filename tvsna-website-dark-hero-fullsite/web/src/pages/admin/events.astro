@@ -133,7 +133,7 @@ const chapters = [
   const STATUS_LABEL: Record<EventStatus, string> = {
     draft: 'Draft',
     published: 'Published',
-    cancelled: 'Cancelled',
+    cancelled: 'Canceled',
   };
 
   function readForm(): EventInput {
@@ -331,10 +331,10 @@ const chapters = [
           actionButton('Cancel event', () => {
             if (
               confirm(
-                `Cancel “${e.title}”? It will stay on the public pages marked as cancelled, so anyone planning to attend is told.`,
+                `Cancel “${e.title}”? It will stay on the public pages marked as canceled, so anyone planning to attend is told.`,
               )
             ) {
-              run('Cancelling', () => setEventStatus(e.id, 'cancelled'));
+              run('Canceling', () => setEventStatus(e.id, 'cancelled'));
             }
           }, 'btn--danger'),
           actionButton('Unpublish', () => {

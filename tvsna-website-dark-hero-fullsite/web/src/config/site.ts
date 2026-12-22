@@ -1,11 +1,11 @@
 export const site = {
   name: 'VMSNA',
   legalName: 'Vokkaliga Mahajana Sangam North America',
-  tagline: 'Tamil Nadu Vokkaligas in North America',
+  tagline: 'Vokkaligas in North America',
   url: 'https://vmsna.org',
   email: 'info@vmsna.org',
   description:
-    'A volunteer-run community of Tamil Nadu Vokkaliga families across the United States, Canada and India — preserving our language and heritage, and supporting each other.',
+    'A volunteer-led, nonprofit community organization bringing together Vokkaliga individuals and families across North America — celebrating the Kannada language and our shared heritage, and supporting each other.',
   social: {
     facebook: 'https://www.facebook.com/groups/tnvokkaligagowdasinusa',
     whatsapp: 'https://chat.whatsapp.com/JwIIRMDXq0NALtyJd9Cwe7',

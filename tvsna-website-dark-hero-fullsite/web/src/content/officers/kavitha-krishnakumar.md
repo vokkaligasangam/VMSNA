@@ -1,6 +1,7 @@
 ---
 tier: advisor
-role: "Executive Advisory Committee"
-order: 5
+role: "Advisory Board"
+order: 3
 name: "Kavitha Krishnakumar"
+current: false
 ---

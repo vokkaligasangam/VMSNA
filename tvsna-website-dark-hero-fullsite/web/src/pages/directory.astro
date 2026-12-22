@@ -310,14 +310,14 @@ import PageLayout from '../layouts/PageLayout.astro';
 
   document.getElementById('resend-verify')?.addEventListener('click', async () => {
     const box = document.querySelector<HTMLElement>('[data-verify-status]');
-    const [{ auth }, { sendEmailVerification }] = await Promise.all([
+    const [{ auth }, { sendVerification }] = await Promise.all([
       import('../lib/firebase'),
-      import('firebase/auth'),
+      import('../lib/membershipApi'),
     ]);
     const user = auth().currentUser;
     if (!user || !box) return;
     try {
-      await sendEmailVerification(user);
+      await sendVerification();
       box.hidden = false;
       box.dataset.tone = 'success';
       box.textContent = 'Verification email sent. Please check your inbox and your spam folder.';

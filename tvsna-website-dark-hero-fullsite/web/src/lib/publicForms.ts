@@ -69,7 +69,16 @@ export function wireSupportForm(form: HTMLFormElement, opts: { onReset?: () => v
     setStatus(form, 'sending');
 
     try {
-      await submit('helpRequests', { ...data, requestType: type, status: 'pending' });
+      // An emergency is stored as an immediate "Other Services" request
+      // flagged emergency, so it passes the existing database rules; the
+      // notification function sends it to the executives as an emergency.
+      const emergency = type === 'Emergency';
+      await submit('helpRequests', {
+        ...data,
+        ...(emergency ? { emergency: 'Yes', urgency: 'Immediate' } : {}),
+        requestType: emergency ? 'Other Services' : type,
+        status: 'pending',
+      });
       setStatus(form, 'idle');
       if (done) {
         const typeLabel = type === 'Other Services' ? 'request' : `${type.toLowerCase()} request`;

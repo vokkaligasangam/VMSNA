@@ -7,23 +7,24 @@
  * was to open the Firebase console. The same was true of contactMessages.
  *
  * These triggers put them in front of somebody, and acknowledge the sender so
- * they know the message arrived.
+ * they know the message arrived. They send through Amazon SES from vmsna.org
+ * (see sendSes in lib/mailer.ts), running as the vmsna-mailer service account.
+ * vmsna.org has no mailbox, so replies go to ADMIN_INBOX.
  */
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
-import { ADMIN_INBOX, SITE_ORIGIN, detailTable, layout, send } from "./lib/mailer.js";
-
-const SECRETS = ["GMAIL_APP_PASSWORD"];
+import { ADMIN_INBOX, SES_SERVICE_ACCOUNT, SITE_ORIGIN, detailTable, layout, sendSes } from "./lib/mailer.js";
 
 export const notifyHelpRequest = onDocumentCreated(
-  { document: "helpRequests/{id}", region: "us-central1", secrets: SECRETS },
+  { document: "helpRequests/{id}", region: "us-central1", serviceAccount: SES_SERVICE_ACCOUNT },
   async (event) => {
     const data = event.data?.data();
     if (!data) return;
 
-    const type = String(data.requestType ?? "General");
-    const urgent = String(data.urgency ?? "").toLowerCase() === "immediate";
+    const emergency = data.emergency === "Yes";
+    const type = emergency ? "Emergency" : String(data.requestType ?? "General");
+    const urgent = emergency || String(data.urgency ?? "").toLowerCase() === "immediate";
 
     // Everything the form collected, minus the bookkeeping fields.
     const rows = Object.entries(data)
@@ -33,10 +34,12 @@ export const notifyHelpRequest = onDocumentCreated(
       unknown,
     ][];
 
-    const ok = await send({
+    const ok = await sendSes({
       to: ADMIN_INBOX,
       replyTo: typeof data.email === "string" ? data.email : undefined,
-      subject: `${urgent ? "[Immediate] " : ""}${type} assistance request — VMSNA`,
+      subject: emergency
+        ? `[EMERGENCY] Help needed now — call ${String(data.callback ?? data.phone ?? "the requester")} — VMSNA`
+        : `${urgent ? "[Immediate] " : ""}${type} assistance request — VMSNA`,
       html: layout(
         `${type} assistance request`,
         `<p style="font-size:15px;line-height:1.6">Someone has asked VMSNA for help. Reply to this email to reach them directly.</p>
@@ -48,8 +51,9 @@ export const notifyHelpRequest = onDocumentCreated(
 
     // Acknowledge the person who asked, so silence is not the first response.
     if (typeof data.email === "string" && data.email.includes("@")) {
-      await send({
+      await sendSes({
         to: data.email,
+        replyTo: ADMIN_INBOX,
         subject: "We have your request — VMSNA",
         html: layout(
           "We have your request",
@@ -73,12 +77,12 @@ function escapeLower(value: string): string {
 }
 
 export const notifyContactMessage = onDocumentCreated(
-  { document: "contactMessages/{id}", region: "us-central1", secrets: SECRETS },
+  { document: "contactMessages/{id}", region: "us-central1", serviceAccount: SES_SERVICE_ACCOUNT },
   async (event) => {
     const data = event.data?.data();
     if (!data) return;
 
-    const ok = await send({
+    const ok = await sendSes({
       to: ADMIN_INBOX,
       replyTo: typeof data.email === "string" ? data.email : undefined,
       subject: `Contact form: ${String(data.subject ?? "no subject").slice(0, 80)}`,

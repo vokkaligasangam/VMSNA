@@ -36,20 +36,8 @@ export interface AuthState {
   See docs/RUNBOOK-admin-roles.md
 */
 const LEGACY_ADMIN_EMAILS = new Set([
-  'vikramkanagaraj@gmail.com',
   'vokkaligasangam@gmail.com',
-  'sureshgowder@gmail.com',
-  'deeppak.kambarayar@gmail.com',
-  'krishnakumarmuthian@gmail.com',
-  'muru100@gmail.com',
-  'vanithavijay@gmail.com',
   'raghuraja@gmail.com',
-  'jegan.thiru@gmail.com',
-  'skparamasivam@gmail.com',
-  'drnandeesh@hotmail.com',
-  'poornisaran@gmail.com',
-  'sivasrees@gmail.com',
-  'thirumudi@gmail.com',
 ]);
 
 let state: AuthState = {
@@ -127,9 +115,14 @@ export async function startAuth(): Promise<void> {
 
     // Prefer the claim; fall back to the legacy list only while it still exists.
     let isAdmin = LEGACY_ADMIN_EMAILS.has((user.email ?? '').toLowerCase());
+    // A member of the rebuilt system carries the end of their paid year in the
+    // token (memberUntil, set by the membership functions). The rules check the
+    // same claim, so this only decides what the page shows.
+    let memberUntil = 0;
     try {
       const token = await user.getIdTokenResult();
       if (token.claims.admin === true) isAdmin = true;
+      if (typeof token.claims.memberUntil === 'number') memberUntil = token.claims.memberUntil;
     } catch {
       /* token unavailable — the fallback above still applies */
     }
@@ -154,7 +147,9 @@ export async function startAuth(): Promise<void> {
     const status = member?.data?.status;
     const record = member?.data ?? {};
     const gate: GateState =
-      status === 'rejected'
+      user.emailVerified && memberUntil > Date.now()
+        ? 'member'
+        : status === 'rejected'
         ? 'rejected'
         : hasMemberAccess(record)
           ? 'member'

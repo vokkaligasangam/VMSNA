@@ -31,7 +31,7 @@ const split = partition(staticEvents);
 const upcoming = split.upcoming.slice(0, 3);
 const recent = split.past.slice(0, 2);
 
-const chapters = (await getCollection('chapters')).sort(
+const chapters = (await getCollection('chapters', (c) => c.data.country !== 'IN')).sort(
   (a, b) => a.data.order - b.data.order,
 );
 
@@ -47,14 +47,14 @@ const fmt = (d: Date) => formatDate(d, 'short');
     <FieldIllustration />
     <div class="hero__scrim"></div>
     <div class="container hero__inner on-dark">
-      <p class="kicker">Tamil Nadu Vokkaligas in North America</p>
+      <p class="kicker">Vokkaligas in North America</p>
       <p class="hero__word">
         <span class="hero__kn" lang="kn">ಒಕ್ಕಲು</span>
         <span class="hero__gloss"><i>okkalu</i> — family, clan. The word our name is often traced to.</span>
       </p>
       <h1>The fields we came from,<br />the families we are now</h1>
       <p class="hero__lead">
-        Seven chapters across the United States, Canada and India — keeping our
+        Chapters across the United States and Canada — keeping our
         language and heritage alive for the next generation, and standing behind
         each other's families.
       </p>
@@ -73,7 +73,7 @@ const fmt = (d: Date) => formatDate(d, 'short');
         <div>
           <h2 class="pillar__h">Culture, taught</h2>
           <p>
-            Language classes, arts and youth programmes so that children growing
+            Language classes, arts and youth programs so that children growing
             up here know where their family comes from.
           </p>
         </div>
@@ -103,15 +103,15 @@ const fmt = (d: Date) => formatDate(d, 'short');
       </div>
       <div class="measure">
         <p>
-          Vokkaligas — also known as Gowdas — are an agrarian community with deep
-          roots across southern India. VMSNA exists for the Tamil Nadu Vokkaliga
-          families who have made their homes across North America, and for the
-          ties they keep to the districts they came from.
+          Vokkaligas are an agrarian community with historical roots in Karnataka
+          and Tamil Nadu. VMSNA celebrates the Kannada language, cultural
+          traditions, values and agricultural heritage of the Vokkaliga community,
+          and brings together Vokkaliga individuals and families across North America.
         </p>
         <p class="mission__p">
-          We are a volunteer-run, non-profit community organisation. We are not a
-          religious body, and membership is open to every Tamil Nadu Vokkaliga
-          family regardless of faith or practice.
+          We are a volunteer-run, nonprofit community organization. We are not a
+          religious body, and membership is open to individuals and families who
+          support our mission, regardless of religious belief or practice.
         </p>
         <p><a href="/about/">More about who we are</a></p>
       </div>
@@ -148,7 +148,7 @@ const fmt = (d: Date) => formatDate(d, 'short');
         <ul class="harvest__list">
           <li><strong>Ellu-bella.</strong> Sesame, jaggery and coconut shared from house to house.</li>
           <li><strong>The cattle's day.</strong> Bullocks washed, horns painted and garlanded, in thanks to the animals who work the land.</li>
-          <li><strong>Sugarcane and the new crop.</strong> The first of the harvest cooked and shared with neighbours.</li>
+          <li><strong>Sugarcane and the new crop.</strong> The first of the harvest cooked and shared with neighbors.</li>
         </ul>
         <p class="harvest__p">
           Every chapter holds a harvest gathering. Bring the children.{' '}
@@ -288,7 +288,7 @@ const fmt = (d: Date) => formatDate(d, 'short');
         h('ul', { class: 'cards' },
           ...upcoming.map((e) =>
             h('li', { class: 'card' },
-              h('p', { class: 'kicker', text: e.cancelled ? 'Cancelled' : 'Upcoming' }),
+              h('p', { class: 'kicker', text: e.cancelled ? 'Canceled' : 'Upcoming' }),
               h('h3', { class: e.cancelled ? 'card__h card__h--cancelled' : 'card__h' },
                 h('a', { href: e.href, text: e.title }),
               ),

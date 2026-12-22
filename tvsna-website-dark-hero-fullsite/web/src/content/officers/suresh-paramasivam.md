@@ -1,7 +1,8 @@
 ---
-tier: advisor
-role: "Executive Advisory Committee"
-order: 2
+tier: office-bearer
+role: "Director of Governance & Compliance"
+order: 3
 honorific: "Dr"
 name: "Suresh Paramasivam"
+photo: "/images/leadership/suresh-paramasivam.jpg"
 ---

@@ -10,7 +10,7 @@ const isCurrent = (href: string) =>
 <header class="hdr">
   <div class="container hdr__inner">
     <a href="/" class="hdr__brand" aria-label="VMSNA home">
-      <Logo size={38} />
+      <Logo size={60} />
     </a>
 
     <!-- Desktop navigation -->
@@ -28,7 +28,7 @@ const isCurrent = (href: string) =>
       </ul>
       <div class="hdr__actions">
         <span data-gate="guest rejected unknown">
-          <a class="hdr__login" href="/login/">Member log in</a>
+          <a class="btn btn--sm hdr__signin" href="/login/">Member log in</a>
         </span>
         <span data-gate="guest rejected unknown">
           <a class="btn btn--primary btn--sm" href="/join/">Join VMSNA</a>
@@ -38,6 +38,9 @@ const isCurrent = (href: string) =>
         </span>
         <span data-gate="member">
           <a class="hdr__login" href="/resources/">Resources</a>
+        </span>
+        <span data-admin-only>
+          <a class="hdr__login" href="/admin/">Admin</a>
         </span>
         <span data-gate="member pending">
           <a class="btn btn--ghost btn--sm" href="/account/">My account</a>
@@ -86,6 +89,9 @@ const isCurrent = (href: string) =>
           <span data-gate="member">
             <a class="btn btn--ghost" href="/mentorship/">Mentorship</a>
           </span>
+          <span data-admin-only>
+            <a class="btn btn--ghost" href="/admin/">Admin</a>
+          </span>
           <span data-gate="member pending">
             <a class="btn btn--primary" href="/account/">My account</a>
           </span>
@@ -110,7 +116,7 @@ const isCurrent = (href: string) =>
     align-items: center;
     justify-content: space-between;
     gap: var(--s-5);
-    min-height: 68px;
+    min-height: 76px;
   }
 
   .hdr__brand {
@@ -172,6 +178,19 @@ const isCurrent = (href: string) =>
     text-decoration: underline;
   }
 
+  /* Members use this most, so it is a box with a fill, not a plain link. */
+  .hdr__signin {
+    background: var(--sandal);
+    border-color: var(--terra);
+    color: var(--terra-dark);
+    font-weight: 600;
+  }
+
+  .hdr__signin:hover {
+    background: var(--terra);
+    color: #fff;
+  }
+
   /* Mobile */
 
   .hdr__mobile summary {
@@ -230,6 +249,12 @@ const isCurrent = (href: string) =>
     border-bottom: 1px solid var(--line);
     padding: var(--s-4) var(--s-5) var(--s-6);
     box-shadow: 0 18px 30px -22px rgb(31 23 16 / 45%);
+    /* The header is sticky, so the page scrolling cannot reveal the drawer's
+       end: the drawer scrolls inside itself, capped to the visible screen. */
+    max-height: calc(100vh - 77px);
+    max-height: calc(100dvh - 77px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .drawer ul {
@@ -259,12 +284,44 @@ const isCurrent = (href: string) =>
     gap: var(--s-3);
   }
 
+  /*
+    The menu never wraps onto a second line. Signed-in members get four
+    links (Directory, Resources, Admin, My account) where guests get two, and
+    the full name beside the seal leaves no room for them: the header drops
+    to "VMSNA" for members, and for everyone on narrower desktops, and
+    members keep the drawer until the row fits.
+  */
+  .navlist,
+  .navlist a {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  :global(html[data-auth='member']) .hdr__brand :global(.logo__full) {
+    display: none;
+  }
+
+  @media (max-width: 79.99rem) {
+    .hdr__brand :global(.logo__full) {
+      display: none;
+    }
+  }
+
   @media (min-width: 62rem) {
     .hdr__desktop {
       display: flex;
     }
     .hdr__mobile {
       display: none;
+    }
+  }
+
+  @media (min-width: 62rem) and (max-width: 71.99rem) {
+    :global(html[data-auth='member']) .hdr__desktop {
+      display: none;
+    }
+    :global(html[data-auth='member']) .hdr__mobile {
+      display: block;
     }
   }
 </style>

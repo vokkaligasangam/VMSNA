@@ -76,6 +76,8 @@ const officers = defineCollection({
     focus: z.array(z.string()).max(3).default([]),
     bioShort: z.string().max(280).optional(),
     quote: z.string().max(200).optional(),
+    /** Square headshot under /public, e.g. /images/leadership/<slug>.jpg. Falls back to the monogram. */
+    photo: z.string().optional(),
     current: z.boolean().default(true),
   }),
 });

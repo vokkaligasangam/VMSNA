@@ -65,7 +65,9 @@ const jsonLd = {
     <div class="container">
       <div class="sheet lift">
       <header class="phead">
-        <div class="phead__mono" aria-hidden="true">{initials}</div>
+        {d.photo
+          ? <img class="phead__photo" src={d.photo} alt={full} width="400" height="400" decoding="async" />
+          : <div class="phead__mono" aria-hidden="true">{initials}</div>}
         <div>
           {
             facts.length > 0 && (
@@ -144,6 +146,14 @@ const jsonLd = {
       grid-template-columns: auto 1fr;
       gap: var(--s-6);
     }
+  }
+
+  .phead__photo {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
   }
 
   .phead__mono {
